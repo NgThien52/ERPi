@@ -1,0 +1,1076 @@
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { User } from 'firebase/auth';
+import {
+  AppSettings,
+  AssemblyComponentUsed,
+  AuditAction,
+  AuditLog,
+  BomTemplate,
+  CategoryItem,
+  DeliveryIssue,
+  ErpiDatabase,
+  FinishedGood,
+  InventoryBatch,
+  OrderLineItem,
+  OverheadExpense,
+  ProductCatalog,
+  SalesOrder,
+  Supplier,
+} from '../types/erpi';
+import { createInitialMockData, DEFAULT_DEMO_PIN } from '../data/mockData';
+import {
+  isFirebaseConfigured,
+  publishPublicWarranty,
+  runStockTransaction,
+  saveFullErpiData,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuth,
+  subscribeErpiData,
+  syncPricesToNttStore,
+} from '../services/firebase';
+import { sendGoogleSheetsWebhook } from '../services/exportService';
+import {
+  addMonthsISO,
+  generateBatchCode,
+  generateId,
+  generateOrderCode,
+  hashPin,
+  maskPhone,
+} from '../utils/format';
+
+const LOCAL_STORAGE_KEY = 'erpi_local_db_v1';
+
+export interface ToastMessage {
+  id: string;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
+interface ErpiContextValue {
+  db: ErpiDatabase;
+  isFirebaseReady: boolean;
+  user: User | null;
+  authLoading: boolean;
+  isDemoMode: boolean;
+  isUnlocked: boolean;
+  toast: ToastMessage | null;
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  loginGoogle: () => Promise<void>;
+  logoutGoogle: () => Promise<void>;
+  enterDemoMode: () => void;
+  unlockApp: (pin: string) => Promise<boolean>;
+  verifyPin: (pin: string) => Promise<boolean>;
+  lockApp: () => void;
+  updatePin: (newPin: string, reason: string) => Promise<void>;
+  // Inventory
+  addInboundBatch: (input: {
+    productId: string;
+    supplierId: string;
+    purchaseQty: number;
+    conversionFactor: number;
+    totalCost: number;
+    supplierRating: number;
+    deliveryIssues: DeliveryIssue[];
+    note?: string;
+  }) => Promise<InventoryBatch>;
+  updateInboundBatch: (
+    id: string,
+    patch: Partial<Pick<InventoryBatch, 'remainingQty' | 'totalCost' | 'unitCost' | 'note'>>,
+    reason: string
+  ) => Promise<void>;
+  deleteInboundBatch: (id: string, reason: string) => Promise<void>;
+  // Overhead
+  addOverhead: (input: Omit<OverheadExpense, 'id'>) => Promise<void>;
+  deleteOverhead: (id: string, reason: string) => Promise<void>;
+  // Assembly
+  createAssembly: (input: {
+    name: string;
+    skuPrefix: string;
+    quantity: number;
+    components: AssemblyComponentUsed[];
+    flatFeePerUnit: number;
+    suggestedPrice: number;
+    warrantyMonths: number;
+    note?: string;
+  }) => Promise<FinishedGood>;
+  updateFinishedGood: (
+    id: string,
+    patch: Partial<Pick<FinishedGood, 'name' | 'remainingQty' | 'suggestedPrice' | 'warrantyMonths' | 'note'>>,
+    reason: string
+  ) => Promise<void>;
+  deleteFinishedGood: (id: string, reason: string, restoreMaterials?: boolean) => Promise<void>;
+  // Orders
+  createOrder: (input: {
+    customerName: string;
+    customerPhone: string;
+    customerAddress: string;
+    items: OrderLineItem[];
+    shippingFee: number;
+    discount: number;
+    carrier: SalesOrder['carrier'];
+    trackingCode: string;
+    status: SalesOrder['status'];
+    note?: string;
+  }) => Promise<SalesOrder>;
+  updateOrder: (
+    id: string,
+    patch: Partial<
+      Pick<
+        SalesOrder,
+        'customerName' | 'customerPhone' | 'customerAddress' | 'carrier' | 'trackingCode' | 'status' | 'shippingFee' | 'discount' | 'note'
+      >
+    >,
+    reason: string
+  ) => Promise<void>;
+  deleteOrder: (id: string, reason: string, restoreStock?: boolean) => Promise<void>;
+  // Settings & Catalogs
+  saveCategory: (cat: CategoryItem) => Promise<void>;
+  deleteCategory: (id: string) => Promise<void>;
+  saveSupplier: (sup: Supplier) => Promise<void>;
+  deleteSupplier: (id: string) => Promise<void>;
+  saveProduct: (prod: ProductCatalog) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
+  saveBomTemplate: (tpl: BomTemplate) => Promise<void>;
+  deleteBomTemplate: (id: string) => Promise<void>;
+  updateSettings: (patch: Partial<AppSettings>, reason?: string) => Promise<void>;
+  restoreBackupData: (incoming: ErpiDatabase, reason: string) => Promise<void>;
+  resetDemoData: () => Promise<void>;
+  syncNttStore: () => Promise<void>;
+}
+
+const ErpiContext = createContext<ErpiContextValue | null>(null);
+
+function loadLocalDb(): ErpiDatabase {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ErpiDatabase;
+      if (parsed && Array.isArray(parsed.products) && parsed.settings) {
+        if (!parsed.settings.githubRepo || parsed.settings.githubRepo === 'your-username/ERPi') {
+          parsed.settings.githubRepo = 'NgThien52/ERPi';
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
+        }
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback to mock
+  }
+  const mock = createInitialMockData();
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(mock));
+  return mock;
+}
+
+export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [db, setDb] = useState<ErpiDatabase>(() => loadLocalDb());
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isFirebaseConfigured);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(!isFirebaseConfigured);
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    const id = generateId('toast');
+    setToast({ id, message, type });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, 3600);
+  }, []);
+
+  // Persist helper (local + Firebase when authenticated)
+  const persistDb = useCallback(
+    async (next: ErpiDatabase) => {
+      setDb(next);
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore quota errors
+      }
+      if (isFirebaseConfigured && user && !isDemoMode) {
+        try {
+          await saveFullErpiData(next);
+        } catch (err) {
+          console.error('Firebase sync error:', err);
+          showToast('Lỗi đồng bộ Firebase, dữ liệu vẫn được lưu cục bộ.', 'error');
+        }
+      }
+    },
+    [user, isDemoMode, showToast]
+  );
+
+  // Firebase Auth subscription
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+    const unsub = subscribeAuth((u) => {
+      setUser(u);
+      setAuthLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  // Firebase Realtime Database subscription
+  useEffect(() => {
+    if (!isFirebaseConfigured || !user || isDemoMode) return;
+    const unsub = subscribeErpiData(
+      (remoteData) => {
+        if (remoteData && remoteData.settings) {
+          setDb({
+            categories: remoteData.categories || [],
+            suppliers: remoteData.suppliers || [],
+            products: remoteData.products || [],
+            batches: remoteData.batches || [],
+            overheads: remoteData.overheads || [],
+            bomTemplates: remoteData.bomTemplates || [],
+            finishedGoods: remoteData.finishedGoods || [],
+            orders: remoteData.orders || [],
+            logs: remoteData.logs || [],
+            settings: remoteData.settings,
+          });
+        }
+      },
+      (err) => {
+        showToast(`Lỗi kết nối Realtime DB: ${err.message}`, 'error');
+      }
+    );
+    return unsub;
+  }, [user, isDemoMode, showToast]);
+
+  // Auto-lock after N minutes of inactivity (default 5 minutes)
+  useEffect(() => {
+    if (!isUnlocked) return;
+    const timeoutMs = Math.max(1, db.settings.autoLockMinutes || 5) * 60 * 1000;
+
+    const resetIdleTimer = () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        setIsUnlocked(false);
+      }, timeoutMs);
+    };
+
+    const events = ['mousedown', 'mousemove', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [isUnlocked, db.settings.autoLockMinutes]);
+
+  const actorName = user?.email || 'Chủ sở hữu (Demo)';
+
+  const makeLog = useCallback(
+    (
+      action: AuditAction,
+      entity: AuditLog['entity'],
+      entityId: string,
+      summary: string,
+      reason: string,
+      oldValue?: unknown,
+      newValue?: unknown
+    ): AuditLog => ({
+      id: generateId('log'),
+      timestamp: new Date().toISOString(),
+      action,
+      entity,
+      entityId,
+      summary,
+      reason,
+      oldValue,
+      newValue,
+      actor: actorName,
+    }),
+    [actorName]
+  );
+
+  const verifyPin = useCallback(
+    async (pin: string): Promise<boolean> => {
+      const stored = db.settings.pinHash || `plain:${DEFAULT_DEMO_PIN}`;
+      if (stored.startsWith('plain:')) {
+        return pin === stored.slice(6);
+      }
+      const hashed = await hashPin(pin);
+      return hashed === stored;
+    },
+    [db.settings.pinHash]
+  );
+
+  const unlockApp = useCallback(
+    async (pin: string): Promise<boolean> => {
+      const ok = await verifyPin(pin);
+      if (ok) {
+        setIsUnlocked(true);
+      }
+      return ok;
+    },
+    [verifyPin]
+  );
+
+  const lockApp = useCallback(() => {
+    setIsUnlocked(false);
+  }, []);
+
+  const updatePin = useCallback(
+    async (newPin: string, reason: string) => {
+      const newHash = await hashPin(newPin);
+      const log = makeLog('SECURITY', 'settings', 'pin', 'Đổi mã PIN / Mật khẩu mở app', reason);
+      await persistDb({
+        ...db,
+        settings: { ...db.settings, pinHash: newHash },
+        logs: [log, ...db.logs].slice(0, 500),
+      });
+      showToast('Đã cập nhật mã PIN bảo mật thành công.');
+    },
+    [db, makeLog, persistDb, showToast]
+  );
+
+  const loginGoogle = useCallback(async () => {
+    try {
+      await signInWithGoogle();
+      setIsDemoMode(false);
+      showToast('Đăng nhập Google thành công.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Đăng nhập thất bại', 'error');
+      throw err;
+    }
+  }, [showToast]);
+
+  const logoutGoogle = useCallback(async () => {
+    await signOutGoogle();
+    setIsUnlocked(false);
+    showToast('Đã đăng xuất tài khoản Google.', 'info');
+  }, [showToast]);
+
+  const enterDemoMode = useCallback(() => {
+    setIsDemoMode(true);
+    showToast('Đang chạy Chế độ Kiểm thử (Mock Data cục bộ).', 'info');
+  }, [showToast]);
+
+  // --- INVENTORY ---
+  const addInboundBatch: ErpiContextValue['addInboundBatch'] = async (input) => {
+    const product = db.products.find((p) => p.id === input.productId);
+    const supplier = db.suppliers.find((s) => s.id === input.supplierId);
+    if (!product || !supplier) throw new Error('Thiếu thông tin sản phẩm hoặc nhà cung cấp.');
+
+    const now = new Date();
+    const batchCode = generateBatchCode(
+      product.sku,
+      supplier.shortCode,
+      db.batches.map((b) => b.batchCode),
+      now
+    );
+
+    const initialQty = Number((input.purchaseQty * input.conversionFactor).toFixed(4));
+    const unitCost = initialQty > 0 ? Math.round(input.totalCost / initialQty) : 0;
+
+    const batch: InventoryBatch = {
+      id: generateId('bat'),
+      batchCode,
+      productId: input.productId,
+      supplierId: input.supplierId,
+      receivedDate: now.toISOString(),
+      purchaseQty: input.purchaseQty,
+      conversionFactor: input.conversionFactor,
+      initialQty,
+      remainingQty: initialQty,
+      totalCost: input.totalCost,
+      unitCost,
+      supplierRating: input.supplierRating,
+      deliveryIssues: input.deliveryIssues,
+      note: input.note?.trim() || undefined,
+    };
+
+    // Update supplier rating & issue history
+    const updatedSuppliers = db.suppliers.map((s) => {
+      if (s.id !== supplier.id) return s;
+      const newCount = s.ratingCount + 1;
+      const newAvg = Number(((s.avgRating * s.ratingCount + input.supplierRating) / newCount).toFixed(2));
+      const nextIssues =
+        input.deliveryIssues.length > 0
+          ? [
+              { date: now.toISOString(), issues: input.deliveryIssues, note: input.note },
+              ...s.recentIssues,
+            ].slice(0, 10)
+          : s.recentIssues;
+      return {
+        ...s,
+        avgRating: newAvg,
+        ratingCount: newCount,
+        recentIssues: nextIssues,
+      };
+    });
+
+    const log = makeLog(
+      'CREATE',
+      'inbound',
+      batch.id,
+      `Nhập lô ${batchCode}: +${initialQty} ${product.baseUnit} (${product.name})`,
+      'Nhập kho mới',
+      undefined,
+      batch
+    );
+
+    await persistDb({
+      ...db,
+      suppliers: updatedSuppliers,
+      batches: [batch, ...db.batches],
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+
+    if (db.settings.googleSheetsWebhookUrl) {
+      sendGoogleSheetsWebhook(db.settings.googleSheetsWebhookUrl, 'INBOUND_CREATED', {
+        batchCode,
+        product: product.name,
+        supplier: supplier.name,
+        qty: initialQty,
+        unit: product.baseUnit,
+        totalCost: input.totalCost,
+        unitCost,
+      }).catch(() => {});
+    }
+
+    showToast(`Đã nhập kho lô ${batchCode} (+${initialQty} ${product.baseUnit}).`);
+    return batch;
+  };
+
+  const updateInboundBatch: ErpiContextValue['updateInboundBatch'] = async (id, patch, reason) => {
+    const existing = db.batches.find((b) => b.id === id);
+    if (!existing) return;
+    const updated: InventoryBatch = { ...existing, ...patch };
+    const log = makeLog(
+      'UPDATE',
+      'inbound',
+      id,
+      `Sửa lô nhập ${existing.batchCode}`,
+      reason,
+      existing,
+      updated
+    );
+    await persistDb({
+      ...db,
+      batches: db.batches.map((b) => (b.id === id ? updated : b)),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã cập nhật lô ${existing.batchCode} và ghi Audit Log.`);
+  };
+
+  const deleteInboundBatch: ErpiContextValue['deleteInboundBatch'] = async (id, reason) => {
+    const existing = db.batches.find((b) => b.id === id);
+    if (!existing) return;
+    const log = makeLog(
+      'DELETE',
+      'inbound',
+      id,
+      `Xóa lô nhập ${existing.batchCode}`,
+      reason,
+      existing,
+      null
+    );
+    await persistDb({
+      ...db,
+      batches: db.batches.filter((b) => b.id !== id),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã xóa lô ${existing.batchCode} và ghi nhận lý do vào Audit Log.`);
+  };
+
+  // --- OVERHEAD ---
+  const addOverhead: ErpiContextValue['addOverhead'] = async (input) => {
+    const item: OverheadExpense = { ...input, id: generateId('ov') };
+    const log = makeLog(
+      'CREATE',
+      'overhead',
+      item.id,
+      `Ghi sổ chi phí tiêu hao: ${item.title} (${item.amount.toLocaleString('vi-VN')}đ)`,
+      'Nhập hóa đơn chi phí tiêu hao',
+      undefined,
+      item
+    );
+    await persistDb({
+      ...db,
+      overheads: [item, ...db.overheads],
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    if (db.settings.googleSheetsWebhookUrl) {
+      sendGoogleSheetsWebhook(db.settings.googleSheetsWebhookUrl, 'OVERHEAD_CREATED', item).catch(
+        () => {}
+      );
+    }
+    showToast('Đã ghi nhận chi phí vật tư tiêu hao.');
+  };
+
+  const deleteOverhead: ErpiContextValue['deleteOverhead'] = async (id, reason) => {
+    const existing = db.overheads.find((o) => o.id === id);
+    if (!existing) return;
+    const log = makeLog(
+      'DELETE',
+      'overhead',
+      id,
+      `Xóa khoản chi tiêu hao: ${existing.title}`,
+      reason,
+      existing,
+      null
+    );
+    await persistDb({
+      ...db,
+      overheads: db.overheads.filter((o) => o.id !== id),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast('Đã xóa khoản chi phí tiêu hao.');
+  };
+
+  // --- ASSEMBLY (BOM) ---
+  const createAssembly: ErpiContextValue['createAssembly'] = async (input) => {
+    // Validate stock
+    for (const comp of input.components) {
+      const batch = db.batches.find((b) => b.id === comp.batchId);
+      const needed = comp.qty * input.quantity;
+      if (!batch || batch.remainingQty < needed) {
+        throw new Error(`Lô ${comp.batchCode} không đủ tồn kho (cần ${needed} ${comp.unit}).`);
+      }
+    }
+
+    // Atomic transactions on Firebase when connected
+    if (isFirebaseConfigured && user && !isDemoMode) {
+      for (const comp of input.components) {
+        const idx = db.batches.findIndex((b) => b.id === comp.batchId);
+        if (idx >= 0) {
+          const tx = await runStockTransaction(
+            `erpi_private/batches/${idx}/remainingQty`,
+            -(comp.qty * input.quantity)
+          );
+          if (!tx.committed) {
+            throw new Error(`Giao dịch tồn kho thất bại cho lô ${comp.batchCode}.`);
+          }
+        }
+      }
+    }
+
+    const updatedBatches = db.batches.map((b) => {
+      const matched = input.components.filter((c) => c.batchId === b.id);
+      if (matched.length === 0) return b;
+      const totalDeduct = matched.reduce((sum, c) => sum + c.qty * input.quantity, 0);
+      return { ...b, remainingQty: Math.max(0, Number((b.remainingQty - totalDeduct).toFixed(4))) };
+    });
+
+    const now = new Date();
+    const serialCode = generateBatchCode(
+      input.skuPrefix,
+      'ERPI',
+      db.finishedGoods.map((f) => f.serialCode),
+      now
+    );
+
+    const materialCostPerUnit = input.components.reduce((sum, c) => sum + c.subtotal, 0);
+    const unitCogs = Math.round(materialCostPerUnit + input.flatFeePerUnit);
+
+    const fg: FinishedGood = {
+      id: generateId('fg'),
+      serialCode,
+      name: input.name,
+      skuPrefix: input.skuPrefix.toUpperCase(),
+      assembledDate: now.toISOString(),
+      quantity: input.quantity,
+      remainingQty: input.quantity,
+      components: input.components,
+      materialCostPerUnit,
+      flatFeePerUnit: input.flatFeePerUnit,
+      unitCogs,
+      suggestedPrice: input.suggestedPrice,
+      warrantyMonths: input.warrantyMonths,
+      note: input.note?.trim() || undefined,
+      qrPayload: `ERPI:WARRANTY:${serialCode}`,
+    };
+
+    const log = makeLog(
+      'CREATE',
+      'assembly',
+      fg.id,
+      `Xuất xưởng ${fg.quantity}x ${fg.name} (${serialCode}) — Giá vốn ${unitCogs.toLocaleString('vi-VN')}đ`,
+      'Lệnh lắp ráp xuất xưởng',
+      undefined,
+      fg
+    );
+
+    await persistDb({
+      ...db,
+      batches: updatedBatches,
+      finishedGoods: [fg, ...db.finishedGoods],
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+
+    // Publish public warranty record
+    publishPublicWarranty({
+      serialCode: fg.serialCode,
+      productName: fg.name,
+      assembledDate: fg.assembledDate,
+      warrantyMonths: fg.warrantyMonths,
+      status: 'in_stock',
+      shopName: db.settings.shopName,
+    }).catch(() => {});
+
+    showToast(`Xuất xưởng thành công ${fg.quantity}x ${serialCode}!`);
+    return fg;
+  };
+
+  const updateFinishedGood: ErpiContextValue['updateFinishedGood'] = async (id, patch, reason) => {
+    const existing = db.finishedGoods.find((f) => f.id === id);
+    if (!existing) return;
+    const updated = { ...existing, ...patch };
+    const log = makeLog(
+      'UPDATE',
+      'assembly',
+      id,
+      `Sửa thành phẩm ${existing.serialCode}`,
+      reason,
+      existing,
+      updated
+    );
+    await persistDb({
+      ...db,
+      finishedGoods: db.finishedGoods.map((f) => (f.id === id ? updated : f)),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã cập nhật thành phẩm ${existing.serialCode}.`);
+  };
+
+  const deleteFinishedGood: ErpiContextValue['deleteFinishedGood'] = async (
+    id,
+    reason,
+    restoreMaterials = true
+  ) => {
+    const existing = db.finishedGoods.find((f) => f.id === id);
+    if (!existing) return;
+
+    let nextBatches = db.batches;
+    if (restoreMaterials && existing.remainingQty > 0) {
+      nextBatches = db.batches.map((b) => {
+        const matched = existing.components.filter((c) => c.batchId === b.id);
+        if (matched.length === 0) return b;
+        const restoreQty = matched.reduce((sum, c) => sum + c.qty * existing.remainingQty, 0);
+        return { ...b, remainingQty: Number((b.remainingQty + restoreQty).toFixed(4)) };
+      });
+    }
+
+    const log = makeLog(
+      'DELETE',
+      'assembly',
+      id,
+      `Xóa lệnh lắp ráp ${existing.serialCode}${restoreMaterials ? ' (đã hoàn vật tư)' : ''}`,
+      reason,
+      existing,
+      null
+    );
+
+    await persistDb({
+      ...db,
+      batches: nextBatches,
+      finishedGoods: db.finishedGoods.filter((f) => f.id !== id),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã xóa lô thành phẩm ${existing.serialCode}.`);
+  };
+
+  // --- SALES ORDERS ---
+  const createOrder: ErpiContextValue['createOrder'] = async (input) => {
+    if (input.items.length === 0) throw new Error('Đơn hàng phải có ít nhất 1 sản phẩm.');
+
+    // Validate stock
+    for (const item of input.items) {
+      if (item.sourceType === 'finished_good') {
+        const fg = db.finishedGoods.find((f) => f.id === item.sourceId);
+        if (!fg || fg.remainingQty < item.qty) {
+          throw new Error(`Thành phẩm ${item.code} không đủ tồn kho.`);
+        }
+      } else {
+        const bat = db.batches.find((b) => b.id === item.sourceId);
+        if (!bat || bat.remainingQty < item.qty) {
+          throw new Error(`Vật tư lô ${item.code} không đủ tồn kho.`);
+        }
+      }
+    }
+
+    // Deduct stock atomically
+    if (isFirebaseConfigured && user && !isDemoMode) {
+      for (const item of input.items) {
+        if (item.sourceType === 'finished_good') {
+          const idx = db.finishedGoods.findIndex((f) => f.id === item.sourceId);
+          if (idx >= 0) {
+            await runStockTransaction(`erpi_private/finishedGoods/${idx}/remainingQty`, -item.qty);
+          }
+        } else {
+          const idx = db.batches.findIndex((b) => b.id === item.sourceId);
+          if (idx >= 0) {
+            await runStockTransaction(`erpi_private/batches/${idx}/remainingQty`, -item.qty);
+          }
+        }
+      }
+    }
+
+    const nextBatches = db.batches.map((b) => {
+      const deduct = input.items
+        .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+        .reduce((sum, i) => sum + i.qty, 0);
+      return deduct > 0 ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) } : b;
+    });
+
+    const nextFg = db.finishedGoods.map((f) => {
+      const deduct = input.items
+        .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+        .reduce((sum, i) => sum + i.qty, 0);
+      return deduct > 0 ? { ...f, remainingQty: Math.max(0, Number((f.remainingQty - deduct).toFixed(4))) } : f;
+    });
+
+    const now = new Date();
+    const orderCode = generateOrderCode(
+      db.orders.map((o) => o.orderCode),
+      now
+    );
+
+    const goodsTotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const totalCogs = input.items.reduce((sum, i) => sum + i.unitCogs * i.qty, 0);
+    const netGoods = Math.max(0, goodsTotal - input.discount);
+    const totalCollect = netGoods + input.shippingFee;
+    const netProfit = netGoods - totalCogs;
+    const profitMarginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(2)) : 0;
+
+    const maxWarranty = input.items.reduce((max, i) => Math.max(max, i.warrantyMonths || 0), 0);
+    const warrantyExpiry = maxWarranty > 0 ? addMonthsISO(now.toISOString(), maxWarranty) : undefined;
+
+    const order: SalesOrder = {
+      id: generateId('ord'),
+      orderCode,
+      orderDate: now.toISOString(),
+      customerName: input.customerName.trim() || 'Khách lẻ',
+      customerPhone: input.customerPhone.trim(),
+      customerAddress: input.customerAddress.trim(),
+      items: input.items,
+      goodsTotal,
+      shippingFee: input.shippingFee,
+      discount: input.discount,
+      totalCollect,
+      totalCogs,
+      netProfit,
+      profitMarginPct,
+      carrier: input.carrier,
+      trackingCode: input.trackingCode.trim(),
+      status: input.status,
+      warrantyExpiry,
+      note: input.note?.trim() || undefined,
+    };
+
+    const log = makeLog(
+      'CREATE',
+      'order',
+      order.id,
+      `Tạo đơn ${orderCode} — ${order.customerName} (Tiền hàng: ${netGoods.toLocaleString('vi-VN')}đ, Lãi: ${netProfit.toLocaleString('vi-VN')}đ)`,
+      'Chốt đơn bán hàng',
+      undefined,
+      order
+    );
+
+    await persistDb({
+      ...db,
+      batches: nextBatches,
+      finishedGoods: nextFg,
+      orders: [order, ...db.orders],
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+
+    // Update public warranty for sold finished goods
+    for (const item of input.items) {
+      if (item.sourceType === 'finished_good') {
+        publishPublicWarranty({
+          serialCode: item.code,
+          productName: item.name,
+          assembledDate: now.toISOString(),
+          warrantyMonths: item.warrantyMonths,
+          warrantyExpiry,
+          customerPhoneMasked: maskPhone(order.customerPhone),
+          status: 'sold',
+          shopName: db.settings.shopName,
+        }).catch(() => {});
+      }
+    }
+
+    // Trigger Google Sheets Webhook
+    if (db.settings.googleSheetsWebhookUrl) {
+      sendGoogleSheetsWebhook(db.settings.googleSheetsWebhookUrl, 'ORDER_CREATED', order).catch(
+        () => {}
+      );
+    }
+
+    showToast(`Đã chốt đơn ${orderCode} thành công!`);
+    return order;
+  };
+
+  const updateOrder: ErpiContextValue['updateOrder'] = async (id, patch, reason) => {
+    const existing = db.orders.find((o) => o.id === id);
+    if (!existing) return;
+    const nextShipping = patch.shippingFee ?? existing.shippingFee;
+    const nextDiscount = patch.discount ?? existing.discount;
+    const netGoods = Math.max(0, existing.goodsTotal - nextDiscount);
+    const totalCollect = netGoods + nextShipping;
+    const netProfit = netGoods - existing.totalCogs;
+    const profitMarginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(2)) : 0;
+
+    const updated: SalesOrder = {
+      ...existing,
+      ...patch,
+      totalCollect,
+      netProfit,
+      profitMarginPct,
+    };
+
+    const log = makeLog(
+      'UPDATE',
+      'order',
+      id,
+      `Sửa đơn hàng ${existing.orderCode}`,
+      reason,
+      existing,
+      updated
+    );
+    await persistDb({
+      ...db,
+      orders: db.orders.map((o) => (o.id === id ? updated : o)),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã cập nhật đơn ${existing.orderCode} và lưu Audit Log.`);
+  };
+
+  const deleteOrder: ErpiContextValue['deleteOrder'] = async (id, reason, restoreStock = true) => {
+    const existing = db.orders.find((o) => o.id === id);
+    if (!existing) return;
+
+    let nextBatches = db.batches;
+    let nextFg = db.finishedGoods;
+
+    if (restoreStock && existing.status !== 'cancelled') {
+      nextBatches = db.batches.map((b) => {
+        const add = existing.items
+          .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return add > 0 ? { ...b, remainingQty: Number((b.remainingQty + add).toFixed(4)) } : b;
+      });
+      nextFg = db.finishedGoods.map((f) => {
+        const add = existing.items
+          .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return add > 0 ? { ...f, remainingQty: Number((f.remainingQty + add).toFixed(4)) } : f;
+      });
+    }
+
+    const log = makeLog(
+      'DELETE',
+      'order',
+      id,
+      `Xóa đơn hàng ${existing.orderCode}${restoreStock ? ' (đã hoàn tồn kho)' : ''}`,
+      reason,
+      existing,
+      null
+    );
+
+    await persistDb({
+      ...db,
+      batches: nextBatches,
+      finishedGoods: nextFg,
+      orders: db.orders.filter((o) => o.id !== id),
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã xóa đơn ${existing.orderCode} và ghi nhận vào Audit Log.`);
+  };
+
+  // --- CATALOGS & SETTINGS ---
+  const saveCategory = async (cat: CategoryItem) => {
+    const exists = db.categories.some((c) => c.id === cat.id);
+    const categories = exists
+      ? db.categories.map((c) => (c.id === cat.id ? cat : c))
+      : [...db.categories, cat];
+    await persistDb({ ...db, categories });
+    showToast(exists ? 'Đã cập nhật danh mục.' : 'Đã thêm danh mục mới.');
+  };
+
+  const deleteCategory = async (id: string) => {
+    await persistDb({ ...db, categories: db.categories.filter((c) => c.id !== id) });
+    showToast('Đã xóa danh mục.');
+  };
+
+  const saveSupplier = async (sup: Supplier) => {
+    const exists = db.suppliers.some((s) => s.id === sup.id);
+    const suppliers = exists
+      ? db.suppliers.map((s) => (s.id === sup.id ? sup : s))
+      : [...db.suppliers, sup];
+    await persistDb({ ...db, suppliers });
+    showToast(exists ? 'Đã cập nhật nhà cung cấp.' : 'Đã thêm nhà cung cấp mới.');
+  };
+
+  const deleteSupplier = async (id: string) => {
+    await persistDb({ ...db, suppliers: db.suppliers.filter((s) => s.id !== id) });
+    showToast('Đã xóa nhà cung cấp.');
+  };
+
+  const saveProduct = async (prod: ProductCatalog) => {
+    const exists = db.products.some((p) => p.id === prod.id);
+    const products = exists
+      ? db.products.map((p) => (p.id === prod.id ? prod : p))
+      : [...db.products, prod];
+    await persistDb({ ...db, products });
+    showToast(exists ? 'Đã cập nhật sản phẩm.' : 'Đã thêm sản phẩm vào thư viện.');
+  };
+
+  const deleteProduct = async (id: string) => {
+    await persistDb({ ...db, products: db.products.filter((p) => p.id !== id) });
+    showToast('Đã xóa sản phẩm khỏi thư viện.');
+  };
+
+  const saveBomTemplate = async (tpl: BomTemplate) => {
+    const exists = db.bomTemplates.some((t) => t.id === tpl.id);
+    const bomTemplates = exists
+      ? db.bomTemplates.map((t) => (t.id === tpl.id ? tpl : t))
+      : [...db.bomTemplates, tpl];
+    await persistDb({ ...db, bomTemplates });
+    showToast(exists ? 'Đã cập nhật mẫu lắp ráp.' : 'Đã lưu mẫu lắp ráp BOM mới.');
+  };
+
+  const deleteBomTemplate = async (id: string) => {
+    await persistDb({ ...db, bomTemplates: db.bomTemplates.filter((t) => t.id !== id) });
+    showToast('Đã xóa mẫu lắp ráp.');
+  };
+
+  const updateSettings = async (patch: Partial<AppSettings>, reason = 'Cập nhật cấu hình') => {
+    const nextSettings = { ...db.settings, ...patch };
+    const log = makeLog('UPDATE', 'settings', 'app_settings', 'Cập nhật cài đặt hệ thống', reason);
+    await persistDb({
+      ...db,
+      settings: nextSettings,
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast('Đã lưu cài đặt hệ thống.');
+  };
+
+  const restoreBackupData = async (incoming: ErpiDatabase, reason: string) => {
+    const log = makeLog('SYNC', 'settings', 'restore', 'Khôi phục dữ liệu từ file JSON Backup', reason);
+    await persistDb({
+      ...incoming,
+      logs: [log, ...(incoming.logs || [])].slice(0, 500),
+    });
+    showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu!');
+  };
+
+  const resetDemoData = async () => {
+    const fresh = createInitialMockData();
+    await persistDb(fresh);
+    showToast('Đã nạp lại dữ liệu mẫu đa ngành mặc định.', 'info');
+  };
+
+  const syncNttStore = async () => {
+    const priceList: Array<{ sku: string; name: string; unit: string; price: number; inStock: number }> = [];
+
+    for (const p of db.products) {
+      const stock = db.batches
+        .filter((b) => b.productId === p.id)
+        .reduce((sum, b) => sum + b.remainingQty, 0);
+      priceList.push({
+        sku: p.sku,
+        name: p.name,
+        unit: p.baseUnit,
+        price: p.defaultRetailPrice,
+        inStock: stock,
+      });
+    }
+
+    for (const fg of db.finishedGoods) {
+      if (fg.remainingQty > 0) {
+        priceList.push({
+          sku: fg.serialCode,
+          name: fg.name,
+          unit: 'bộ',
+          price: fg.suggestedPrice,
+          inStock: fg.remainingQty,
+        });
+      }
+    }
+
+    if (isFirebaseConfigured && user && !isDemoMode) {
+      await syncPricesToNttStore(priceList);
+    }
+
+    const syncedAt = new Date().toISOString();
+    const log = makeLog(
+      'SYNC',
+      'settings',
+      'ntt_store',
+      `Đồng bộ ${priceList.length} mặt hàng sang bảng giá NTT Store`,
+      'Đồng bộ bảng giá công khai'
+    );
+
+    await persistDb({
+      ...db,
+      settings: { ...db.settings, nttStoreLastSync: syncedAt },
+      logs: [log, ...db.logs].slice(0, 500),
+    });
+    showToast(`Đã đồng bộ ${priceList.length} mặt hàng sang NTT Store!`);
+  };
+
+  return (
+    <ErpiContext.Provider
+      value={{
+        db,
+        isFirebaseReady: isFirebaseConfigured,
+        user,
+        authLoading,
+        isDemoMode,
+        isUnlocked,
+        toast,
+        showToast,
+        loginGoogle,
+        logoutGoogle,
+        enterDemoMode,
+        unlockApp,
+        verifyPin,
+        lockApp,
+        updatePin,
+        addInboundBatch,
+        updateInboundBatch,
+        deleteInboundBatch,
+        addOverhead,
+        deleteOverhead,
+        createAssembly,
+        updateFinishedGood,
+        deleteFinishedGood,
+        createOrder,
+        updateOrder,
+        deleteOrder,
+        saveCategory,
+        deleteCategory,
+        saveSupplier,
+        deleteSupplier,
+        saveProduct,
+        deleteProduct,
+        saveBomTemplate,
+        deleteBomTemplate,
+        updateSettings,
+        restoreBackupData,
+        resetDemoData,
+        syncNttStore,
+      }}
+    >
+      {children}
+    </ErpiContext.Provider>
+  );
+};
+
+export function useErpi(): ErpiContextValue {
+  const ctx = useContext(ErpiContext);
+  if (!ctx) throw new Error('useErpi must be used inside ErpiProvider');
+  return ctx;
+}

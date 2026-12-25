@@ -1,0 +1,793 @@
+import React, { useRef, useState } from 'react';
+import {
+  Shield,
+  Database,
+  FileSpreadsheet,
+  Download,
+  Upload,
+  History,
+  RefreshCw,
+  Send,
+  Plus,
+  Trash2,
+  Store,
+  KeyRound,
+  RotateCcw,
+  BookOpen,
+} from 'lucide-react';
+import { useErpi } from '../context/ErpiContext';
+import {
+  exportBackupJson,
+  exportS1HkdCsv,
+  exportS1HkdExcel,
+  sendGoogleSheetsWebhook,
+} from '../services/exportService';
+import { checkAndApplyOtaUpdate } from '../services/otaUpdater';
+import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
+import { ErpiDatabase } from '../types/erpi';
+import { PinAuditModal } from '../components/PinAuditModal';
+
+export const SettingsTab: React.FC = () => {
+  const {
+    db,
+    isFirebaseReady,
+    user,
+    isDemoMode,
+    loginGoogle,
+    logoutGoogle,
+    updateSettings,
+    updatePin,
+    verifyPin,
+    saveCategory,
+    deleteCategory,
+    saveSupplier,
+    deleteSupplier,
+    saveProduct,
+    deleteProduct,
+    deleteBomTemplate,
+    restoreBackupData,
+    resetDemoData,
+    syncNttStore,
+    showToast,
+  } = useErpi();
+
+  const [section, setSection] = useState<'general' | 'catalog' | 'reports' | 'logs'>('general');
+
+  // General settings form
+  const [shopName, setShopName] = useState(db.settings.shopName);
+  const [shopPhone, setShopPhone] = useState(db.settings.shopPhone);
+  const [minMargin, setMinMargin] = useState(String(db.settings.minProfitMarginPct));
+  const [autoLockMin, setAutoLockMin] = useState(String(db.settings.autoLockMinutes));
+  const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
+  const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
+
+  // Change PIN form
+  const [oldPin, setOldPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+
+  // Quick add catalog forms
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatCode, setNewCatCode] = useState('');
+
+  const [newSupName, setNewSupName] = useState('');
+  const [newSupCode, setNewSupCode] = useState('');
+  const [newSupPhone, setNewSupPhone] = useState('');
+
+  const [newProdSku, setNewProdSku] = useState('');
+  const [newProdName, setNewProdName] = useState('');
+  const [newProdCat, setNewProdCat] = useState(db.categories[0]?.id || '');
+  const [newProdBaseUnit, setNewProdBaseUnit] = useState('cái');
+  const [newProdBuyUnit, setNewProdBuyUnit] = useState('cái');
+  const [newProdConv, setNewProdConv] = useState('1');
+  const [newProdLow, setNewProdLow] = useState('5');
+  const [newProdPrice, setNewProdPrice] = useState('100000');
+
+  // Restore JSON modal
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<ErpiDatabase | null>(null);
+
+  const handleSaveGeneral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateSettings({
+      shopName: shopName.trim() || 'ERPi',
+      shopPhone: shopPhone.trim(),
+      minProfitMarginPct: Math.max(0, Number(minMargin) || 15),
+      autoLockMinutes: Math.max(1, Number(autoLockMin) || 5),
+      googleSheetsWebhookUrl: webhookUrl.trim(),
+      githubRepo: githubRepo.trim(),
+    });
+  };
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPin.trim().length < 6) {
+      showToast('Mã PIN mới phải có ít nhất 6 ký tự / chữ số.', 'error');
+      return;
+    }
+    const ok = await verifyPin(oldPin.trim());
+    if (!ok) {
+      showToast('Mã PIN hiện tại không chính xác.', 'error');
+      return;
+    }
+    await updatePin(newPin.trim(), 'Người dùng đổi mã PIN trong Cài đặt');
+    setOldPin('');
+    setNewPin('');
+  };
+
+  const handleTestWebhook = async () => {
+    const res = await sendGoogleSheetsWebhook(webhookUrl, 'TEST_PING', {
+      message: 'Kết nối thử nghiệm từ ERPi thành công!',
+      shopName: db.settings.shopName,
+    });
+    showToast(res.message, res.ok ? 'success' : 'error');
+  };
+
+  const handleCheckOta = async () => {
+    const res = await checkAndApplyOtaUpdate(githubRepo, (msg) => showToast(msg, 'info'));
+    showToast(res.message, res.status === 'error' ? 'error' : 'info');
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const incoming = parsed.data ? parsed.data : parsed;
+        if (!incoming || !Array.isArray(incoming.products) || !incoming.settings) {
+          showToast('File JSON không đúng định dạng sao lưu ERPi.', 'error');
+          return;
+        }
+        setPendingRestore(incoming as ErpiDatabase);
+      } catch {
+        showToast('Không thể đọc file JSON sao lưu.', 'error');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-navigation */}
+      <div className="inline-flex flex-wrap bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-xs gap-1">
+        <button
+          type="button"
+          onClick={() => setSection('general')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            section === 'general' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Shield className="w-4 h-4" />
+          Cấu hình & Bảo mật
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('catalog')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            section === 'catalog' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          Thư viện & NCC
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('reports')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            section === 'reports' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          Thuế S1-HKD & Backup
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('logs')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            section === 'logs' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <History className="w-4 h-4" />
+          Audit Logs ({db.logs.length})
+        </button>
+      </div>
+
+      {/* SECTION 1: GENERAL & SECURITY */}
+      {section === 'general' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form
+            onSubmit={handleSaveGeneral}
+            className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4"
+          >
+            <h3 className="font-bold text-[#0F172A]">Cấu hình cửa hàng, cảnh báo & Webhook</h3>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tên cửa hàng (in trên tem QR)
+                </label>
+                <input
+                  type="text"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Hotline / Zalo</label>
+                <input
+                  type="text"
+                  value={shopPhone}
+                  onChange={(e) => setShopPhone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ngưỡng cảnh báo % lợi nhuận
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={minMargin}
+                  onChange={(e) => setMinMargin(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tự khóa màn hình sau (phút)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={autoLockMin}
+                  onChange={(e) => setAutoLockMin(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Google Sheets Webhook URL (Google Apps Script)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleTestWebhook}
+                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#0284C7]" />
+                  Thử
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Repo GitHub cập nhật OTA Android (owner/repo)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={githubRepo}
+                  onChange={(e) => setGithubRepo(e.target.value)}
+                  placeholder="NgThien52/ERPi"
+                  className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={handleCheckOta}
+                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#0284C7]" />
+                  Kiểm tra OTA
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold"
+            >
+              Lưu cấu hình hệ thống
+            </button>
+          </form>
+
+          <div className="space-y-4">
+            {/* Change PIN */}
+            <form
+              onSubmit={handleChangePin}
+              className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3"
+            >
+              <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#0284C7]" />
+                Đổi Mã PIN 6 số / Mật khẩu mở App
+              </h3>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={oldPin}
+                  onChange={(e) => setOldPin(e.target.value)}
+                  placeholder="PIN hiện tại (mặc định 123456)"
+                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  required
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value)}
+                  placeholder="Mã PIN mới (≥ 6 số)"
+                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                Cập nhật Mã PIN
+              </button>
+            </form>
+
+            {/* NTT Store Sync & Firebase Status */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                    <Store className="w-4 h-4 text-[#0284C7]" />
+                    Đồng bộ bảng giá sang NTT Store
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {db.settings.nttStoreLastSync
+                      ? `Lần đồng bộ cuối: ${formatDateTimeVN(db.settings.nttStoreLastSync)}`
+                      : 'Chưa đồng bộ bảng giá công khai'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={syncNttStore}
+                  className="px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Đồng bộ ngay
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#0284C7]" />
+                  <span>
+                    Trạng thái DB:{' '}
+                    <strong className={isDemoMode ? 'text-amber-600' : 'text-[#16A34A]'}>
+                      {isDemoMode
+                        ? 'Chế độ Kiểm thử (LocalStorage Mock)'
+                        : `Firebase Realtime (${user?.email})`}
+                    </strong>
+                  </span>
+                </div>
+                {isFirebaseReady && (
+                  <button
+                    type="button"
+                    onClick={() => (user ? logoutGoogle() : loginGoogle().catch(() => {}))}
+                    className="text-[#0284C7] font-semibold hover:underline"
+                  >
+                    {user ? 'Đăng xuất' : 'Đăng nhập Google'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 2: CATALOGS (CATEGORIES, SUPPLIERS, PRODUCTS, TEMPLATES) */}
+      {section === 'catalog' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Categories */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <h3 className="font-bold text-[#0F172A] text-sm">Danh mục hàng hóa</h3>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newCatCode}
+                  onChange={(e) => setNewCatCode(e.target.value.toUpperCase())}
+                  placeholder="Mã (MCU)"
+                  className="w-24 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-mono uppercase"
+                />
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="Tên danh mục..."
+                  className="flex-1 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!newCatName.trim()) return;
+                    await saveCategory({
+                      id: generateId('cat'),
+                      code: newCatCode.trim() || 'CAT',
+                      name: newCatName.trim(),
+                      color: '#0284C7',
+                    });
+                    setNewCatName('');
+                    setNewCatCode('');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#0284C7] text-white text-xs font-semibold"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {db.categories.map((c) => (
+                  <div key={c.id} className="py-2 flex items-center justify-between">
+                    <div>
+                      <span className="font-mono font-bold text-[#0284C7] mr-2">[{c.code}]</span>
+                      <span className="font-medium">{c.name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteCategory(c.id)}
+                      className="text-slate-400 hover:text-[#DC2626]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Suppliers */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <h3 className="font-bold text-[#0F172A] text-sm">Nhà cung cấp (NCC)</h3>
+              <div className="grid grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  value={newSupCode}
+                  onChange={(e) => setNewSupCode(e.target.value.toUpperCase())}
+                  placeholder="Viết tắt"
+                  className="col-span-3 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-mono uppercase"
+                />
+                <input
+                  type="text"
+                  value={newSupName}
+                  onChange={(e) => setNewSupName(e.target.value)}
+                  placeholder="Tên NCC..."
+                  className="col-span-5 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+                />
+                <input
+                  type="text"
+                  value={newSupPhone}
+                  onChange={(e) => setNewSupPhone(e.target.value)}
+                  placeholder="SĐT"
+                  className="col-span-3 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!newSupName.trim() || !newSupCode.trim()) return;
+                    await saveSupplier({
+                      id: generateId('sup'),
+                      shortCode: newSupCode.trim().toUpperCase(),
+                      name: newSupName.trim(),
+                      phone: newSupPhone.trim(),
+                      avgRating: 5,
+                      ratingCount: 1,
+                      recentIssues: [],
+                    });
+                    setNewSupName('');
+                    setNewSupCode('');
+                    setNewSupPhone('');
+                  }}
+                  className="col-span-1 flex items-center justify-center rounded-xl bg-[#0284C7] text-white"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {db.suppliers.map((s) => (
+                  <div key={s.id} className="py-2 flex items-center justify-between">
+                    <div>
+                      <span className="font-mono font-bold text-[#0284C7] mr-2">
+                        [{s.shortCode}]
+                      </span>
+                      <span className="font-medium">{s.name}</span>
+                      <span className="text-amber-600 ml-2 font-semibold">★ {s.avgRating}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteSupplier(s.id)}
+                      className="text-slate-400 hover:text-[#DC2626]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Products Catalog */}
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-[#0F172A] text-sm">
+              Thư viện Vật tư / Linh kiện ({db.products.length})
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+              <input
+                type="text"
+                value={newProdSku}
+                onChange={(e) => setNewProdSku(e.target.value.toUpperCase())}
+                placeholder="Mã SP (SKU)"
+                className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-mono uppercase"
+              />
+              <input
+                type="text"
+                value={newProdName}
+                onChange={(e) => setNewProdName(e.target.value)}
+                placeholder="Tên vật tư..."
+                className="col-span-2 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+              <select
+                value={newProdCat}
+                onChange={(e) => setNewProdCat(e.target.value)}
+                className="px-2 py-1.5 rounded-xl border border-[#E2E8F0] text-xs bg-white"
+              >
+                {db.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={newProdBaseUnit}
+                onChange={(e) => setNewProdBaseUnit(e.target.value)}
+                placeholder="ĐV cơ sở (cái)"
+                className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+              <input
+                type="number"
+                value={newProdConv}
+                onChange={(e) => setNewProdConv(e.target.value)}
+                placeholder="Hệ số QĐ"
+                title="Hệ số quy đổi (VD: 1 cuộn = 100 mét -> nhập 100)"
+                className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+              <input
+                type="number"
+                value={newProdPrice}
+                onChange={(e) => setNewProdPrice(e.target.value)}
+                placeholder="Giá bán lẻ"
+                className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!newProdSku.trim() || !newProdName.trim()) return;
+                  await saveProduct({
+                    id: generateId('prod'),
+                    sku: newProdSku.trim().toUpperCase(),
+                    name: newProdName.trim(),
+                    categoryId: newProdCat || db.categories[0]?.id || '',
+                    baseUnit: newProdBaseUnit.trim() || 'cái',
+                    purchaseUnit: newProdBuyUnit.trim() || newProdBaseUnit.trim() || 'cái',
+                    conversionFactor: Math.max(1, Number(newProdConv) || 1),
+                    lowStockThreshold: Math.max(1, Number(newProdLow) || 5),
+                    defaultRetailPrice: Number(newProdPrice) || 0,
+                  });
+                  setNewProdSku('');
+                  setNewProdName('');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#0284C7] text-white text-xs font-semibold flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Thêm
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 text-xs max-h-64 overflow-y-auto">
+              {db.products.map((p) => (
+                <div key={p.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-[#0284C7] mr-2">[{p.sku}]</span>
+                    <span className="font-semibold text-[#0F172A]">{p.name}</span>
+                    <span className="text-slate-400 ml-2">
+                      (QĐ: {p.conversionFactor} {p.baseUnit} • Cảnh báo ≤ {p.lowStockThreshold} •
+                      Bán lẻ {formatVND(p.defaultRetailPrice)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteProduct(p.id)}
+                    className="text-slate-400 hover:text-[#DC2626]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* BOM Templates */}
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-2">
+            <h3 className="font-bold text-[#0F172A] text-sm">
+              Mẫu lắp ráp BOM ({db.bomTemplates.length})
+            </h3>
+            <div className="divide-y divide-slate-100 text-xs">
+              {db.bomTemplates.map((t) => (
+                <div key={t.id} className="py-2 flex items-center justify-between">
+                  <div>
+                    <span className="font-mono font-bold text-[#0284C7] mr-2">[{t.skuPrefix}]</span>
+                    <span className="font-semibold">{t.name}</span>
+                    <span className="text-slate-400 ml-2">
+                      ({t.items.length} linh kiện • Phụ phí {formatVND(t.defaultFlatFee)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteBomTemplate(t.id)}
+                    className="text-slate-400 hover:text-[#DC2626]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 3: TAX REPORTS (S1-HKD) & BACKUP */}
+      {section === 'reports' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-[#16A34A]" />
+              Báo cáo Thuế Hộ Kinh Doanh (Mẫu S1-HKD)
+            </h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Xuất Sổ chi tiết doanh thu bán hàng hóa, dịch vụ theo chuẩn Mẫu S1-HKD. Tự động tách
+              bạch <strong>Tiền hàng chịu thuế</strong> và <strong>Phí ship thu hộ</strong>, kèm giá
+              vốn & lợi nhuận ròng từng đơn.
+            </p>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => exportS1HkdExcel(db.orders, db.settings.shopName)}
+                className="px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Xuất Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                onClick={() => exportS1HkdCsv(db.orders)}
+                className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Xuất CSV (.csv)
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+              <Database className="w-5 h-5 text-[#0284C7]" />
+              Sao lưu & Khôi phục toàn bộ dữ liệu (.JSON)
+            </h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Tải xuống toàn bộ dữ liệu kho, thành phẩm, đơn hàng, nhà cung cấp và Audit Logs dưới
+              dạng file JSON để lưu trữ ngoại tuyến chống mất dữ liệu.
+            </p>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => exportBackupJson(db)}
+                className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Tải Backup JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-2"
+              >
+                <Upload className="w-4 h-4" />
+                Khôi phục JSON
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              {isDemoMode && (
+                <button
+                  type="button"
+                  onClick={resetDemoData}
+                  className="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Nạp lại Mock Data
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 4: AUDIT TRAIL LOGS */}
+      {section === 'logs' && (
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+              <History className="w-5 h-5 text-[#0284C7]" />
+              Nhật ký Audit Trail (/erpi_private/logs)
+            </h3>
+            <span className="text-xs text-slate-500">Lưu tối đa 500 thao tác gần nhất</span>
+          </div>
+          <div className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
+            {db.logs.map((log) => (
+              <div key={log.id} className="py-3 space-y-1 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                        log.action === 'DELETE'
+                          ? 'bg-red-50 text-[#DC2626]'
+                          : log.action === 'UPDATE'
+                            ? 'bg-amber-50 text-amber-700'
+                            : log.action === 'SECURITY'
+                              ? 'bg-purple-50 text-purple-700'
+                              : 'bg-sky-50 text-[#0284C7]'
+                      }`}
+                    >
+                      {log.action}
+                    </span>
+                    <span className="font-semibold text-[#0F172A]">{log.summary}</span>
+                  </div>
+                  <span className="text-slate-400">{formatDateTimeVN(log.timestamp)}</span>
+                </div>
+                <div className="text-slate-600">
+                  Lý do: <span className="font-medium text-slate-800">{log.reason}</span> • Bởi:{' '}
+                  <span className="text-slate-500">{log.actor}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <PinAuditModal
+        open={Boolean(pendingRestore)}
+        title="Xác nhận khôi phục dữ liệu từ Backup JSON"
+        description="Toàn bộ dữ liệu hiện tại sẽ được thay thế bằng nội dung trong file sao lưu"
+        confirmLabel="Khôi phục dữ liệu"
+        danger
+        onClose={() => setPendingRestore(null)}
+        onConfirm={async (reason) => {
+          if (pendingRestore) await restoreBackupData(pendingRestore, reason);
+        }}
+      />
+    </div>
+  );
+};
