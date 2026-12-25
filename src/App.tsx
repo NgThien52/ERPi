@@ -8,7 +8,6 @@ import {
   ShoppingCart,
   Settings,
   Lock,
-  Cpu,
   CheckCircle2,
   AlertCircle,
   Info,
@@ -93,9 +92,11 @@ export const App: React.FC = () => {
       {/* DESKTOP LEFT SIDEBAR */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-[#E2E8F0] z-30">
         <div className="px-5 py-5 border-b border-[#E2E8F0] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0284C7] text-white flex items-center justify-center shadow-xs">
-            <Cpu className="w-5 h-5" />
-          </div>
+          <img
+            src="./logo.png"
+            alt="ERPi"
+            className="w-10 h-10 rounded-xl object-contain bg-white border border-[#E2E8F0] p-0.5 shadow-xs shrink-0"
+          />
           <div className="min-w-0">
             <div className="font-extrabold text-base tracking-tight text-[#0F172A] leading-none">
               ERPi
@@ -150,9 +151,11 @@ export const App: React.FC = () => {
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-[#E2E8F0] safe-top">
           <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="lg:hidden w-8 h-8 rounded-lg bg-[#0284C7] text-white flex items-center justify-center shrink-0">
-                <Cpu className="w-4 h-4" />
-              </div>
+              <img
+                src="./logo.png"
+                alt="ERPi"
+                className="lg:hidden w-8 h-8 rounded-lg object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
+              />
               <div className="min-w-0">
                 <h1 className="font-bold text-base sm:text-lg text-[#0F172A] truncate">
                   {currentNav?.label}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, KeyRound, Delete, LogIn, Database, AlertCircle } from 'lucide-react';
+import { KeyRound, Delete, LogIn, Database, AlertCircle } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { DEFAULT_DEMO_PIN } from '../data/mockData';
 
@@ -48,9 +48,11 @@ export const LockScreen: React.FC = () => {
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 safe-top safe-bottom">
       <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-sm p-6 sm:p-8">
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#0284C7]/10 text-[#0284C7] flex items-center justify-center mb-3">
-            {needsGoogleAuth ? <ShieldCheck className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
-          </div>
+          <img
+            src="./logo.png"
+            alt="ERPi Logo"
+            className="w-20 h-20 rounded-2xl object-contain bg-white border border-[#E2E8F0] shadow-xs p-1.5 mb-3"
+          />
           <h1 className="text-xl font-bold text-[#0F172A] tracking-tight">ERPi — Bảo Mật 2 Lớp</h1>
           <p className="text-sm text-slate-500 mt-1">
             {needsGoogleAuth
