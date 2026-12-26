@@ -20,6 +20,39 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Desktop & Laptop Scale (>= 1024px): Full-width workspace & +1-2 typography scale */
+@media (min-width: 1024px) {
+  html {
+    font-size: 16px;
+  }
+
+  .desktop-workspace {
+    font-size: 16px;
+  }
+
+  .desktop-workspace main table th {
+    font-size: 14px;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .desktop-workspace main table td {
+    font-size: 15.5px;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .desktop-workspace main input:not([type='checkbox']):not([type='radio']),
+  .desktop-workspace main select {
+    min-height: 42px;
+    font-size: 15px;
+  }
+
+  .desktop-workspace main label {
+    font-size: 14px;
+  }
+}
+
 .safe-top {
   padding-top: var(--safe-top);
 }

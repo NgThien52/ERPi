@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   TrendingUp,
   Wallet,
@@ -47,6 +47,15 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 }) => {
   const { db, isDemoMode, enterDemoMode, updateSettings } = useErpi();
   const [chartRange, setChartRange] = useState<'week' | 'month'>('week');
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [shopNameInput, setShopNameInput] = useState(db.settings.shopName);
   const [industryInput, setIndustryInput] = useState(db.settings.industry || '');
@@ -176,66 +185,66 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 lg:space-y-6">
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs lg:text-[13px] font-semibold uppercase tracking-wider text-slate-500">
               Doanh thu thực nhận
             </span>
-            <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center">
-              <TrendingUp className="w-5 h-5" />
+            <div className="w-9 h-9 lg:w-11 lg:h-11 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5 lg:w-6 lg:h-6" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#0F172A]">
+          <div className="mt-3 text-2xl lg:text-[32px] lg:leading-tight font-extrabold text-[#0F172A]">
             {formatVND(kpis.revenue)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Tiền hàng thuần từ <span className="font-semibold text-slate-700">{kpis.orderCount}</span> đơn (không tính phí ship thu hộ)
           </div>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs lg:text-[13px] font-semibold uppercase tracking-wider text-slate-500">
               Lợi nhuận ròng
             </span>
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              className={`w-9 h-9 lg:w-11 lg:h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 kpis.netProfitAfterOverhead >= 0
                   ? 'bg-emerald-50 text-[#16A34A]'
                   : 'bg-red-50 text-[#DC2626]'
               }`}
             >
-              <Wallet className="w-5 h-5" />
+              <Wallet className="w-5 h-5 lg:w-6 lg:h-6" />
             </div>
           </div>
           <div
-            className={`mt-3 text-2xl font-extrabold ${
+            className={`mt-3 text-2xl lg:text-[32px] lg:leading-tight font-extrabold ${
               kpis.netProfitAfterOverhead >= 0 ? 'text-[#16A34A]' : 'text-[#DC2626]'
             }`}
           >
             {formatVND(kpis.netProfitAfterOverhead)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Lãi gộp {formatVND(kpis.grossProfit)} − Tiêu hao {formatVND(kpis.totalOverhead)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs lg:text-[13px] font-semibold uppercase tracking-wider text-slate-500">
               Tổng vốn đọng trong kho
             </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Boxes className="w-5 h-5" />
+            <div className="w-9 h-9 lg:w-11 lg:h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Boxes className="w-5 h-5 lg:w-6 lg:h-6" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#0F172A]">
+          <div className="mt-3 text-2xl lg:text-[32px] lg:leading-tight font-extrabold text-[#0F172A]">
             {formatVND(kpis.inventoryCapital)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Vật tư: {formatVND(kpis.materialCapital)} • Thành phẩm: {formatVND(kpis.fgCapital)}
           </div>
         </div>
@@ -243,25 +252,25 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
       {/* Low-Stock Alert Banner (only when real/demo alerts exist) */}
       {lowStockItems.length > 0 && (
-        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 sm:p-5 lg:px-7 lg:py-6">
+          <div className="flex items-center justify-between gap-2 mb-3 lg:mb-4">
             <div className="flex items-center gap-2 text-[#DC2626]">
-              <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h2 className="font-bold text-sm sm:text-base">
+              <AlertTriangle className="w-5 h-5 lg:w-6 lg:h-6 shrink-0" />
+              <h2 className="font-bold text-sm sm:text-base lg:text-[19px]">
                 Cảnh báo đỏ: {lowStockItems.length} mặt hàng sắp hết tồn kho
               </h2>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-2.5 lg:gap-4">
             {lowStockItems.map(({ product, stock }) => (
               <div
                 key={product.id}
-                className="bg-white border border-red-200 rounded-xl p-3 flex items-center justify-between gap-2"
+                className="bg-white border border-red-200 rounded-xl p-3 lg:p-4 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-mono font-bold text-[#DC2626]">{product.sku}</div>
-                  <div className="text-sm font-semibold text-[#0F172A] truncate">{product.name}</div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs lg:text-[13px] font-mono font-bold text-[#DC2626]">{product.sku}</div>
+                  <div className="text-sm lg:text-[15.5px] font-semibold text-[#0F172A]">{product.name}</div>
+                  <div className="text-xs lg:text-[14px] text-slate-500 mt-0.5">
                     Còn <span className="font-bold text-[#DC2626]">{formatNumber(stock)}</span> / ngưỡng{' '}
                     {product.lowStockThreshold} {product.baseUnit}
                   </div>
@@ -269,10 +278,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickInbound(product.id)}
-                  className="shrink-0 px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1 transition"
+                  className="shrink-0 px-3 py-1.5 lg:px-3.5 lg:py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs lg:text-[14.5px] font-semibold flex items-center gap-1 transition"
                 >
                   Nhập
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                 </button>
               </div>
             ))}
@@ -498,19 +507,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         </div>
       )}
 
-      {/* Charts + Top Sellers */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
+      {/* Charts + Top Sellers (62% / 38% on Desktop) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,62%)_minmax(0,38%)] gap-4 lg:gap-6">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
-              <CalendarRange className="w-5 h-5 text-[#0284C7]" />
-              <h2 className="font-bold text-[#0F172A]">Biểu đồ Doanh thu & Lợi nhuận</h2>
+              <CalendarRange className="w-5 h-5 lg:w-6 lg:h-6 text-[#0284C7]" />
+              <h2 className="font-bold text-[#0F172A] lg:text-[19px]">Biểu đồ Doanh thu & Lợi nhuận</h2>
             </div>
             <div className="inline-flex rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => setChartRange('week')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                className={`px-3 py-1 lg:px-3.5 lg:py-1.5 rounded-lg text-xs lg:text-[14px] font-semibold transition ${
                   chartRange === 'week'
                     ? 'bg-white text-[#0284C7] shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -521,7 +530,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 type="button"
                 onClick={() => setChartRange('month')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                className={`px-3 py-1 lg:px-3.5 lg:py-1.5 rounded-lg text-xs lg:text-[14px] font-semibold transition ${
                   chartRange === 'month'
                     ? 'bg-white text-[#0284C7] shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -532,13 +541,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </div>
           </div>
 
-          <div className="h-64 w-full">
+          <div className="h-64 lg:h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+              <BarChart data={chartData} margin={{ top: 5, right: 12, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} />
+                <XAxis dataKey="label" tick={{ fontSize: isDesktop ? 13.5 : 11, fill: '#64748B' }} />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tick={{ fontSize: isDesktop ? 13.5 : 11, fill: '#64748B' }}
                   tickFormatter={(v) => `${Math.round(v / 1000)}k`}
                 />
                 <Tooltip
@@ -546,10 +555,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   contentStyle={{
                     borderRadius: '12px',
                     border: '1px solid #E2E8F0',
-                    fontSize: '12px',
+                    fontSize: isDesktop ? '14px' : '12px',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Legend wrapperStyle={{ fontSize: isDesktop ? '13.5px' : '12px' }} />
                 <Bar dataKey="revenue" name="Doanh thu" fill="#0284C7" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="profit" name="Lợi nhuận" fill="#16A34A" radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -558,24 +567,24 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         </div>
 
         {/* Top Sellers */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
           <div className="flex items-center gap-2 mb-4">
-            <Award className="w-5 h-5 text-[#0284C7]" />
-            <h2 className="font-bold text-[#0F172A]">Top mặt hàng bán chạy</h2>
+            <Award className="w-5 h-5 lg:w-6 lg:h-6 text-[#0284C7]" />
+            <h2 className="font-bold text-[#0F172A] lg:text-[19px]">Top mặt hàng bán chạy</h2>
           </div>
 
           {topSellers.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-10">Chưa có dữ liệu bán hàng.</p>
+            <p className="text-sm lg:text-[15.5px] text-slate-400 text-center py-10">Chưa có dữ liệu bán hàng.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:space-y-4">
               {topSellers.map((item, idx) => (
                 <div
                   key={item.name}
-                  className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 last:border-0 last:pb-0"
+                  className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 last:border-0 last:pb-0"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <span
-                      className={`w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${
+                      className={`w-6 h-6 lg:w-7 lg:h-7 rounded-lg text-xs lg:text-[14px] font-bold flex items-center justify-center shrink-0 ${
                         idx === 0
                           ? 'bg-amber-100 text-amber-700'
                           : 'bg-slate-100 text-slate-600'
@@ -584,13 +593,15 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0F172A] truncate">{item.name}</div>
-                      <div className="text-xs text-slate-500">Đã bán: {formatNumber(item.qty)}</div>
+                      <div className="text-sm lg:text-[15.5px] font-semibold text-[#0F172A] leading-snug">
+                        {item.name}
+                      </div>
+                      <div className="text-xs lg:text-[14px] text-slate-500">Đã bán: {formatNumber(item.qty)}</div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-sm font-bold text-[#0284C7]">{formatVND(item.revenue)}</div>
-                    <div className="text-[11px] font-medium text-[#16A34A]">
+                    <div className="text-sm lg:text-[15.5px] font-bold text-[#0284C7]">{formatVND(item.revenue)}</div>
+                    <div className="text-[11px] lg:text-[13.5px] font-medium text-[#16A34A]">
                       +{formatVND(item.profit)}
                     </div>
                   </div>

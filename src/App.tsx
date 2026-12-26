@@ -108,9 +108,9 @@ export const App: React.FC = () => {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col lg:flex-row desktop-workspace">
       {/* DESKTOP LEFT SIDEBAR */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-[#E2E8F0] z-30">
+      <aside className="hidden lg:flex lg:flex-col lg:w-[250px] lg:fixed lg:inset-y-0 bg-white border-r border-[#E2E8F0] z-30">
         <div className="px-5 py-5 border-b border-[#E2E8F0] flex items-center gap-3">
           <img
             src="./logo.png"
@@ -118,10 +118,10 @@ export const App: React.FC = () => {
             className="w-10 h-10 rounded-xl object-contain bg-white border border-[#E2E8F0] p-0.5 shadow-xs shrink-0"
           />
           <div className="min-w-0">
-            <div className="font-extrabold text-base tracking-tight text-[#0F172A] leading-none">
+            <div className="font-extrabold text-base lg:text-[20px] tracking-tight text-[#0F172A] leading-none">
               ERPi
             </div>
-            <div className="text-[11px] text-slate-500 truncate mt-1">{db.settings.shopName}</div>
+            <div className="text-[11px] lg:text-[13.5px] text-slate-500 truncate mt-1">{db.settings.shopName}</div>
           </div>
         </div>
 
@@ -134,7 +134,7 @@ export const App: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 lg:px-4 lg:py-3 rounded-xl text-sm lg:text-[15.5px] font-semibold transition ${
                   active
                     ? 'bg-[#0284C7] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
@@ -189,10 +189,10 @@ export const App: React.FC = () => {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-[250px] flex flex-col min-w-0">
         {/* TOP HEADER (Mobile & Desktop) */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-[#E2E8F0] safe-top">
-          <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="px-4 sm:px-6 lg:px-7 h-14 lg:h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src="./logo.png"
@@ -200,7 +200,7 @@ export const App: React.FC = () => {
                 className="lg:hidden w-8 h-8 rounded-lg object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
               />
               <div className="min-w-0">
-                <h1 className="font-bold text-base sm:text-lg text-[#0F172A] truncate">
+                <h1 className="font-bold text-base sm:text-lg lg:text-[26px] text-[#0F172A] truncate">
                   {currentNav?.label}
                 </h1>
               </div>
@@ -208,7 +208,7 @@ export const App: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <span
-                className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                className={`hidden sm:inline-flex items-center px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-full text-[11px] lg:text-[14px] font-bold ${
                   isDemoMode
                     ? 'bg-amber-50 text-amber-700'
                     : isFirebaseReady && user
@@ -265,7 +265,7 @@ export const App: React.FC = () => {
         )}
 
         {/* TAB VIEWPORT */}
-        <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:px-7 lg:py-6 pb-24 lg:pb-8 w-full max-w-none">
           {activeTab === 'dashboard' && (
             <DashboardTab
               onQuickInbound={(prodId) => {
