@@ -82,7 +82,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
     return db.products
       .map((p) => {
         const stock = db.batches
-          .filter((b) => b.productId === p.id)
+          .filter((b) => !b.deleted && b.productId === p.id)
           .reduce((sum, b) => sum + b.remainingQty, 0);
         return { product: p, stock };
       })
@@ -93,7 +93,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
   const topSellers = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; revenue: number; profit: number }>();
     for (const o of db.orders) {
-      if (o.status === 'cancelled') continue;
+      if (o.deleted || o.status === 'cancelled') continue;
       for (const item of o.items) {
         const key = item.name;
         const cur = map.get(key) || { name: item.name, qty: 0, revenue: 0, profit: 0 };

@@ -63,14 +63,14 @@ export const OrdersTab: React.FC = () => {
   const [deleteOrderTarget, setDeleteOrderTarget] = useState<SalesOrder | null>(null);
 
   const availableFinished = useMemo(
-    () => db.finishedGoods.filter((f) => f.remainingQty > 0),
+    () => db.finishedGoods.filter((f) => !f.deleted && f.remainingQty > 0),
     [db.finishedGoods]
   );
 
   const availableBatches = useMemo(
     () =>
       db.batches
-        .filter((b) => b.remainingQty > 0)
+        .filter((b) => !b.deleted && b.remainingQty > 0)
         .sort((a, b) => new Date(a.receivedDate).getTime() - new Date(b.receivedDate).getTime()),
     [db.batches]
   );
@@ -238,8 +238,9 @@ export const OrdersTab: React.FC = () => {
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
-    if (!q) return db.orders;
-    return db.orders.filter(
+    const active = db.orders.filter((o) => !o.deleted);
+    if (!q) return active;
+    return active.filter(
       (o) =>
         o.orderCode.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||

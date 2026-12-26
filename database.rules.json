@@ -6,6 +6,12 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "erpi_snapshots": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "public": {
       "warranty": {
         ".read": true,

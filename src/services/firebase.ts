@@ -17,6 +17,7 @@ import {
   ref,
   onValue,
   set,
+  get,
   update,
   runTransaction,
   Database,
@@ -26,6 +27,7 @@ import {
 } from 'firebase/database';
 import { ErpiDatabase, PublicWarrantyRecord } from '../types/erpi';
 import { SecurityConfig } from '../security/lockLayer2';
+import { DailySnapshot } from '../storage/snapshotManager';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
@@ -181,6 +183,22 @@ export async function saveSecurityConfigRemote(
 ): Promise<void> {
   if (!db || !uid) return;
   await set(ref(db, `erpi_private/${uid}/securityConfig`), securityConfig);
+}
+
+export async function saveSnapshotRemote(
+  uid: string,
+  snapshot: DailySnapshot
+): Promise<void> {
+  if (!db || !uid) return;
+  await set(ref(db, `erpi_snapshots/${uid}/${snapshot.dateKey}`), snapshot);
+}
+
+export async function listSnapshotsRemote(uid: string): Promise<DailySnapshot[]> {
+  if (!db || !uid) return [];
+  const snap = await get(ref(db, `erpi_snapshots/${uid}`));
+  if (!snap.exists()) return [];
+  const val = snap.val() as Record<string, DailySnapshot>;
+  return Object.values(val).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 /**

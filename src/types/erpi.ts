@@ -60,6 +60,9 @@ export interface InventoryBatch {
   deliveryIssues: DeliveryIssue[];
   note?: string;
   updatedAt?: number;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedReason?: string;
 }
 
 export interface OverheadExpense {
@@ -115,6 +118,10 @@ export interface FinishedGood {
   note?: string;
   qrPayload: string;
   updatedAt?: number;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedReason?: string;
+  deletedRestoredMaterials?: boolean;
 }
 
 export type OrderItemSource = 'finished_good' | 'material_batch';
@@ -157,6 +164,10 @@ export interface SalesOrder {
   warrantyExpiry?: string; // ISO string hạn bảo hành cao nhất trong đơn
   note?: string;
   updatedAt?: number;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedReason?: string;
+  deletedRestoredStock?: boolean;
 }
 
 export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'SYNC' | 'SECURITY';

@@ -34,7 +34,7 @@ export function buildTwoWaySyncPayload(db: ErpiDatabase): TwoWaySyncPayload {
         return {
           id: b.id,
           updatedAt: b.updatedAt || new Date(b.receivedDate).getTime() || now,
-          deleted: false,
+          deleted: Boolean(b.deleted),
           lotCode: b.batchCode,
           name: p?.name || '',
           category: cat?.name || 'Vật tư chính',
@@ -48,7 +48,7 @@ export function buildTwoWaySyncPayload(db: ErpiDatabase): TwoWaySyncPayload {
       Lap_Rap_BOM: db.finishedGoods.map((fg) => ({
         id: fg.id,
         updatedAt: fg.updatedAt || new Date(fg.assembledDate).getTime() || now,
-        deleted: false,
+        deleted: Boolean(fg.deleted),
         productCode: fg.serialCode,
         productName: fg.name,
         quantity: fg.remainingQty,
@@ -62,7 +62,7 @@ export function buildTwoWaySyncPayload(db: ErpiDatabase): TwoWaySyncPayload {
       Don_Hang: db.orders.map((o) => ({
         id: o.id,
         updatedAt: o.updatedAt || new Date(o.orderDate).getTime() || now,
-        deleted: false,
+        deleted: Boolean(o.deleted),
         orderCode: o.orderCode,
         createdAt: formatDateTimeVN(o.orderDate),
         customerName: o.customerName,

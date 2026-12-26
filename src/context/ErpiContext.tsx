@@ -22,12 +22,14 @@ import { createDefaultSettings } from '../config/defaultSettings';
 import {
   initFirebaseLifecycle,
   isFirebaseConfigured,
+  listSnapshotsRemote,
   publishPublicWarranty,
   registerWithEmail as firebaseRegisterWithEmail,
   runStockTransaction,
   saveFullErpiData,
   savePartialErpiData,
   saveSecurityConfigRemote,
+  saveSnapshotRemote,
   signInWithEmail as firebaseSignInWithEmail,
   signInWithGoogle,
   signOutGoogle,
@@ -35,6 +37,27 @@ import {
   subscribeErpiData,
   syncPricesToNttStore,
 } from '../services/firebase';
+import {
+  idbEnqueueOfflineSync,
+  idbGetOfflineQueue,
+  idbLoadDatabase,
+  idbRemoveOfflineQueueItems,
+  idbSaveDatabase,
+} from '../storage/indexedDbStore';
+import {
+  createSnapshotObject,
+  DailySnapshot,
+  getTodayDateKey,
+  listSnapshotsLocal,
+  saveSnapshotLocal,
+} from '../storage/snapshotManager';
+import {
+  getTrashItems,
+  purgeExpiredTrashInDb,
+  restoreSoftDeletedRecord,
+  softDeleteRecord,
+  TrashItemView,
+} from '../storage/recycleBinManager';
 import {
   pullChangesFromSheets,
   pushChangesToSheets,
@@ -171,6 +194,18 @@ interface ErpiContextValue {
   syncNttStore: () => Promise<void>;
   lastSheetsSyncAt: string | null;
   syncSheetsNow: () => Promise<void>;
+  // Offline & Durable Storage
+  isOnline: boolean;
+  offlineQueueCount: number;
+  // Layer 3: Snapshots
+  snapshots: DailySnapshot[];
+  createManualSnapshot: () => Promise<void>;
+  restoreFromSnapshot: (dateKey: string) => Promise<void>;
+  // Layer 4: 30-day Soft Trash
+  trashItems: TrashItemView[];
+  restoreFromTrash: (entityType: TrashItemView['entityType'], id: string) => Promise<void>;
+  permanentDeleteFromTrash: (entityType: TrashItemView['entityType'], id: string) => Promise<void>;
+  emptyTrash: () => Promise<void>;
 }
 
 const ErpiContext = createContext<ErpiContextValue | null>(null);
@@ -241,6 +276,11 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [lastSheetsSyncAt, setLastSheetsSyncAt] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [offlineQueueCount, setOfflineQueueCount] = useState<number>(0);
+  const [snapshots, setSnapshots] = useState<DailySnapshot[]>([]);
 
   const db = isDemoMode ? demoDb : realDb;
 
@@ -270,33 +310,56 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setRealDb(next);
+      const storageKey = getRealStorageKey(user?.uid);
       try {
-        localStorage.setItem(getRealStorageKey(user?.uid), JSON.stringify(next));
+        localStorage.setItem(storageKey, JSON.stringify(next));
       } catch {
         // Ignore quota errors
       }
-      if (isFirebaseConfigured && user) {
-        try {
-          const patch: Partial<ErpiDatabase> = {};
-          if (next.categories !== realDb.categories) patch.categories = next.categories;
-          if (next.suppliers !== realDb.suppliers) patch.suppliers = next.suppliers;
-          if (next.products !== realDb.products) patch.products = next.products;
-          if (next.batches !== realDb.batches) patch.batches = next.batches;
-          if (next.overheads !== realDb.overheads) patch.overheads = next.overheads;
-          if (next.bomTemplates !== realDb.bomTemplates) patch.bomTemplates = next.bomTemplates;
-          if (next.finishedGoods !== realDb.finishedGoods) patch.finishedGoods = next.finishedGoods;
-          if (next.orders !== realDb.orders) patch.orders = next.orders;
-          if (next.logs !== realDb.logs) patch.logs = next.logs;
-          if (next.settings !== realDb.settings) patch.settings = next.settings;
+      void idbSaveDatabase(storageKey, next);
 
-          if (Object.keys(patch).length > 0 && Object.keys(patch).length < 10) {
-            await savePartialErpiData(user.uid, patch);
-          } else {
-            await saveFullErpiData(user.uid, next);
+      if (isFirebaseConfigured && user) {
+        const patch: Partial<ErpiDatabase> = {};
+        if (next.categories !== realDb.categories) patch.categories = next.categories;
+        if (next.suppliers !== realDb.suppliers) patch.suppliers = next.suppliers;
+        if (next.products !== realDb.products) patch.products = next.products;
+        if (next.batches !== realDb.batches) patch.batches = next.batches;
+        if (next.overheads !== realDb.overheads) patch.overheads = next.overheads;
+        if (next.bomTemplates !== realDb.bomTemplates) patch.bomTemplates = next.bomTemplates;
+        if (next.finishedGoods !== realDb.finishedGoods) patch.finishedGoods = next.finishedGoods;
+        if (next.orders !== realDb.orders) patch.orders = next.orders;
+        if (next.logs !== realDb.logs) patch.logs = next.logs;
+        if (next.settings !== realDb.settings) patch.settings = next.settings;
+
+        if (!isOnline) {
+          await idbEnqueueOfflineSync({
+            id: generateId('q'),
+            uid: user.uid,
+            timestamp: Date.now(),
+            patch: Object.keys(patch).length > 0 ? patch : next,
+          });
+          const q = await idbGetOfflineQueue(user.uid);
+          setOfflineQueueCount(q.length);
+          showToast('Đang ngoại tuyến: thay đổi đã lưu vào hàng đợi IndexedDB.', 'info');
+        } else {
+          try {
+            if (Object.keys(patch).length > 0 && Object.keys(patch).length < 10) {
+              await savePartialErpiData(user.uid, patch);
+            } else {
+              await saveFullErpiData(user.uid, next);
+            }
+          } catch (err) {
+            console.error('Firebase sync error:', err);
+            await idbEnqueueOfflineSync({
+              id: generateId('q'),
+              uid: user.uid,
+              timestamp: Date.now(),
+              patch: Object.keys(patch).length > 0 ? patch : next,
+            });
+            const q = await idbGetOfflineQueue(user.uid);
+            setOfflineQueueCount(q.length);
+            showToast('Mất kết nối máy chủ, đã lưu vào hàng đợi đồng bộ.', 'info');
           }
-        } catch (err) {
-          console.error('Firebase sync error:', err);
-          showToast('Lỗi đồng bộ Firebase, dữ liệu vẫn được lưu cục bộ.', 'error');
         }
       }
 
@@ -306,8 +369,104 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
     },
-    [user, isDemoMode, realDb, showToast]
+    [user, isDemoMode, isOnline, realDb, showToast]
   );
+
+  // Hydrate from IndexedDB & purge expired 30-day trash on startup / uid change
+  useEffect(() => {
+    const uid = user?.uid || null;
+    const key = getRealStorageKey(uid);
+    let cancelled = false;
+    void (async () => {
+      const idbData = await idbLoadDatabase(key);
+      if (!cancelled && idbData && idbData.settings) {
+        const { nextDb } = purgeExpiredTrashInDb(idbData);
+        setRealDb(nextDb);
+      }
+      const localSnaps = await listSnapshotsLocal(uid || 'local');
+      if (!cancelled) setSnapshots(localSnaps);
+
+      if (uid && isFirebaseConfigured && navigator.onLine) {
+        const remoteSnaps = await listSnapshotsRemote(uid);
+        if (!cancelled && remoteSnaps.length > 0) {
+          for (const s of remoteSnaps) {
+            await saveSnapshotLocal(uid, s);
+          }
+          const merged = await listSnapshotsLocal(uid);
+          if (!cancelled) setSnapshots(merged);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid]);
+
+  // Online / Offline listeners + flush offline queue
+  useEffect(() => {
+    const flushQueue = async () => {
+      if (!user || !isFirebaseConfigured || !navigator.onLine) return;
+      const queued = await idbGetOfflineQueue(user.uid);
+      setOfflineQueueCount(queued.length);
+      if (queued.length === 0) return;
+
+      const flushedIds: string[] = [];
+      for (const item of queued) {
+        try {
+          await savePartialErpiData(user.uid, item.patch);
+          flushedIds.push(item.id);
+        } catch {
+          break;
+        }
+      }
+      if (flushedIds.length > 0) {
+        await idbRemoveOfflineQueueItems(flushedIds);
+        const remaining = await idbGetOfflineQueue(user.uid);
+        setOfflineQueueCount(remaining.length);
+        showToast(`Đã đồng bộ ${flushedIds.length} thao tác ngoại tuyến lên đám mây!`);
+      }
+    };
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void flushQueue();
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    void flushQueue();
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [user, showToast]);
+
+  // Layer 3: Auto-Daily Snapshot (once per day in Real Mode when workspace has data)
+  useEffect(() => {
+    if (isDemoMode) return;
+    const hasData =
+      realDb.products.length > 0 ||
+      realDb.batches.length > 0 ||
+      realDb.orders.length > 0;
+    if (!hasData) return;
+
+    const uid = user?.uid || 'local';
+    const todayKey = getTodayDateKey();
+    const alreadyToday = snapshots.some((s) => s.dateKey === todayKey);
+    if (alreadyToday) return;
+
+    const snap = createSnapshotObject(realDb, 'AUTO_DAILY');
+    void (async () => {
+      await saveSnapshotLocal(uid, snap);
+      if (user && isFirebaseConfigured && navigator.onLine) {
+        await saveSnapshotRemote(user.uid, snap).catch(() => {});
+      }
+      const updated = await listSnapshotsLocal(uid);
+      setSnapshots(updated);
+    })();
+  }, [isDemoMode, realDb, user, snapshots]);
 
   // Firebase Connection Lifecycle (goOffline after 60s hidden)
   useEffect(() => {
@@ -353,7 +512,149 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     window.addEventListener('focus', onFocus);
 
-    return () => {
+    const trashItems = getTrashItems(db);
+
+  const createManualSnapshot = useCallback(async () => {
+    const uid = user?.uid || 'local';
+    const snap = createSnapshotObject(db, 'MANUAL');
+    await saveSnapshotLocal(uid, snap);
+    if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+      await saveSnapshotRemote(user.uid, snap).catch(() => {});
+    }
+    const updated = await listSnapshotsLocal(uid);
+    setSnapshots(updated);
+    showToast(`Đã chụp nhanh dữ liệu (${snap.dateKey})!`);
+  }, [db, user, isDemoMode, showToast]);
+
+  const restoreFromSnapshot = useCallback(
+    async (dateKey: string) => {
+      const target = snapshots.find((s) => s.dateKey === dateKey);
+      if (!target) {
+        showToast('Không tìm thấy bản ảnh chụp nhanh đã chọn.', 'error');
+        return;
+      }
+      const uid = user?.uid || 'local';
+      const preSnap = createSnapshotObject(db, 'PRE_RESTORE');
+      await saveSnapshotLocal(uid, preSnap);
+      if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+        await saveSnapshotRemote(user.uid, preSnap).catch(() => {});
+      }
+      const restored: ErpiDatabase = {
+        ...target.payload,
+        settings: {
+          ...createDefaultSettings(),
+          ...target.payload.settings,
+          pinHash: db.settings.pinHash,
+        },
+      };
+      await persistDb(restored);
+      const updatedSnaps = await listSnapshotsLocal(uid);
+      setSnapshots(updatedSnaps);
+      showToast(`Đã khôi phục dữ liệu từ bản chụp ${dateKey} (đã tự tạo bản dự phòng PRE_RESTORE).`);
+    },
+    [snapshots, db, user, isDemoMode, persistDb, showToast]
+  );
+
+  const restoreFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      if (entityType === 'batch') {
+        const target = db.batches.find((b) => b.id === id);
+        if (!target) return;
+        const log = makeLog('UPDATE', 'inbound', id, `Khôi phục lô ${target.batchCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục lô ${target.batchCode}.`);
+        return;
+      }
+
+      if (entityType === 'finished_good') {
+        const target = db.finishedGoods.find((f) => f.id === id);
+        if (!target) return;
+        let nextBatches = db.batches;
+        if (target.deletedRestoredMaterials && target.remainingQty > 0) {
+          nextBatches = db.batches.map((b) => {
+            const matched = target.components.filter((c) => c.batchId === b.id);
+            if (matched.length === 0) return b;
+            const deduct = matched.reduce((s, c) => s + c.qty * target.remainingQty, 0);
+            return { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) };
+          });
+        }
+        const restored = restoreSoftDeletedRecord(target);
+        delete restored.deletedRestoredMaterials;
+        const log = makeLog('UPDATE', 'assembly', id, `Khôi phục thành phẩm ${target.serialCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: nextBatches,
+          finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
+        return;
+      }
+
+      const target = db.orders.find((o) => o.id === id);
+      if (!target) return;
+      let nextBatches = db.batches;
+      let nextFg = db.finishedGoods;
+      if (target.deletedRestoredStock && target.status !== 'cancelled') {
+        nextBatches = db.batches.map((b) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) } : b;
+        });
+        nextFg = db.finishedGoods.map((f) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...f, remainingQty: Math.max(0, Number((f.remainingQty - deduct).toFixed(4))) } : f;
+        });
+      }
+      const restored = restoreSoftDeletedRecord(target);
+      delete restored.deletedRestoredStock;
+      const log = makeLog('UPDATE', 'order', id, `Khôi phục đơn hàng ${target.orderCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+      await persistDb({
+        ...db,
+        batches: nextBatches,
+        finishedGoods: nextFg,
+        orders: db.orders.map((o) => (o.id === id ? restored : o)),
+        logs: [log, ...db.logs].slice(0, 500),
+      });
+      showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
+    },
+    [db, makeLog, persistDb, showToast]
+  );
+
+  const permanentDeleteFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      await persistDb({
+        ...db,
+        batches: entityType === 'batch' ? db.batches.filter((b) => b.id !== id) : db.batches,
+        finishedGoods:
+          entityType === 'finished_good'
+            ? db.finishedGoods.filter((f) => f.id !== id)
+            : db.finishedGoods,
+        orders: entityType === 'order' ? db.orders.filter((o) => o.id !== id) : db.orders,
+      });
+      showToast('Đã xóa vĩnh viễn bản ghi khỏi Thùng rác.');
+    },
+    [db, persistDb, showToast]
+  );
+
+  const emptyTrash = useCallback(async () => {
+    await persistDb({
+      ...db,
+      batches: db.batches.filter((b) => !b.deleted),
+      finishedGoods: db.finishedGoods.filter((f) => !f.deleted),
+      orders: db.orders.filter((o) => !o.deleted),
+    });
+    showToast('Đã dọn sạch toàn bộ Thùng rác.');
+  }, [db, persistDb, showToast]);
+
+  return () => {
       cancelled = true;
       window.clearInterval(intervalId);
       window.removeEventListener('focus', onFocus);
@@ -481,6 +782,148 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       showToast('Không thể kết nối Google Sheets Webhook.', 'error');
     }
   }, [db, isDemoMode, persistDb, showToast]);
+
+  const trashItems = getTrashItems(db);
+
+  const createManualSnapshot = useCallback(async () => {
+    const uid = user?.uid || 'local';
+    const snap = createSnapshotObject(db, 'MANUAL');
+    await saveSnapshotLocal(uid, snap);
+    if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+      await saveSnapshotRemote(user.uid, snap).catch(() => {});
+    }
+    const updated = await listSnapshotsLocal(uid);
+    setSnapshots(updated);
+    showToast(`Đã chụp nhanh dữ liệu (${snap.dateKey})!`);
+  }, [db, user, isDemoMode, showToast]);
+
+  const restoreFromSnapshot = useCallback(
+    async (dateKey: string) => {
+      const target = snapshots.find((s) => s.dateKey === dateKey);
+      if (!target) {
+        showToast('Không tìm thấy bản ảnh chụp nhanh đã chọn.', 'error');
+        return;
+      }
+      const uid = user?.uid || 'local';
+      const preSnap = createSnapshotObject(db, 'PRE_RESTORE');
+      await saveSnapshotLocal(uid, preSnap);
+      if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+        await saveSnapshotRemote(user.uid, preSnap).catch(() => {});
+      }
+      const restored: ErpiDatabase = {
+        ...target.payload,
+        settings: {
+          ...createDefaultSettings(),
+          ...target.payload.settings,
+          pinHash: db.settings.pinHash,
+        },
+      };
+      await persistDb(restored);
+      const updatedSnaps = await listSnapshotsLocal(uid);
+      setSnapshots(updatedSnaps);
+      showToast(`Đã khôi phục dữ liệu từ bản chụp ${dateKey} (đã tự tạo bản dự phòng PRE_RESTORE).`);
+    },
+    [snapshots, db, user, isDemoMode, persistDb, showToast]
+  );
+
+  const restoreFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      if (entityType === 'batch') {
+        const target = db.batches.find((b) => b.id === id);
+        if (!target) return;
+        const log = makeLog('UPDATE', 'inbound', id, `Khôi phục lô ${target.batchCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục lô ${target.batchCode}.`);
+        return;
+      }
+
+      if (entityType === 'finished_good') {
+        const target = db.finishedGoods.find((f) => f.id === id);
+        if (!target) return;
+        let nextBatches = db.batches;
+        if (target.deletedRestoredMaterials && target.remainingQty > 0) {
+          nextBatches = db.batches.map((b) => {
+            const matched = target.components.filter((c) => c.batchId === b.id);
+            if (matched.length === 0) return b;
+            const deduct = matched.reduce((s, c) => s + c.qty * target.remainingQty, 0);
+            return { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) };
+          });
+        }
+        const restored = restoreSoftDeletedRecord(target);
+        delete restored.deletedRestoredMaterials;
+        const log = makeLog('UPDATE', 'assembly', id, `Khôi phục thành phẩm ${target.serialCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: nextBatches,
+          finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
+        return;
+      }
+
+      const target = db.orders.find((o) => o.id === id);
+      if (!target) return;
+      let nextBatches = db.batches;
+      let nextFg = db.finishedGoods;
+      if (target.deletedRestoredStock && target.status !== 'cancelled') {
+        nextBatches = db.batches.map((b) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) } : b;
+        });
+        nextFg = db.finishedGoods.map((f) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...f, remainingQty: Math.max(0, Number((f.remainingQty - deduct).toFixed(4))) } : f;
+        });
+      }
+      const restored = restoreSoftDeletedRecord(target);
+      delete restored.deletedRestoredStock;
+      const log = makeLog('UPDATE', 'order', id, `Khôi phục đơn hàng ${target.orderCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+      await persistDb({
+        ...db,
+        batches: nextBatches,
+        finishedGoods: nextFg,
+        orders: db.orders.map((o) => (o.id === id ? restored : o)),
+        logs: [log, ...db.logs].slice(0, 500),
+      });
+      showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
+    },
+    [db, makeLog, persistDb, showToast]
+  );
+
+  const permanentDeleteFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      await persistDb({
+        ...db,
+        batches: entityType === 'batch' ? db.batches.filter((b) => b.id !== id) : db.batches,
+        finishedGoods:
+          entityType === 'finished_good'
+            ? db.finishedGoods.filter((f) => f.id !== id)
+            : db.finishedGoods,
+        orders: entityType === 'order' ? db.orders.filter((o) => o.id !== id) : db.orders,
+      });
+      showToast('Đã xóa vĩnh viễn bản ghi khỏi Thùng rác.');
+    },
+    [db, persistDb, showToast]
+  );
+
+  const emptyTrash = useCallback(async () => {
+    await persistDb({
+      ...db,
+      batches: db.batches.filter((b) => !b.deleted),
+      finishedGoods: db.finishedGoods.filter((f) => !f.deleted),
+      orders: db.orders.filter((o) => !o.deleted),
+    });
+    showToast('Đã dọn sạch toàn bộ Thùng rác.');
+  }, [db, persistDb, showToast]);
 
   return () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
@@ -816,17 +1259,17 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'DELETE',
       'inbound',
       id,
-      `Xóa lô nhập ${existing.batchCode}`,
+      `Chuyển lô ${existing.batchCode} vào Thùng rác (30 ngày)`,
       reason,
       existing,
       null
     );
     await persistDb({
       ...db,
-      batches: db.batches.filter((b) => b.id !== id),
+      batches: db.batches.map((b) => (b.id === id ? softDeleteRecord(b, reason) : b)),
       logs: [log, ...db.logs].slice(0, 500),
     });
-    showToast(`Đã xóa lô ${existing.batchCode} và ghi nhận lý do vào Audit Log.`);
+    showToast(`Đã chuyển lô ${existing.batchCode} vào Thùng rác (lưu 30 ngày).`);
   };
 
   // --- OVERHEAD ---
@@ -1012,7 +1455,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'DELETE',
       'assembly',
       id,
-      `Xóa lệnh lắp ráp ${existing.serialCode}${restoreMaterials ? ' (đã hoàn vật tư)' : ''}`,
+      `Chuyển thành phẩm ${existing.serialCode} vào Thùng rác (30 ngày)${restoreMaterials ? ' (đã hoàn vật tư)' : ''}`,
       reason,
       existing,
       null
@@ -1021,10 +1464,17 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       batches: nextBatches,
-      finishedGoods: db.finishedGoods.filter((f) => f.id !== id),
+      finishedGoods: db.finishedGoods.map((f) =>
+        f.id === id
+          ? {
+              ...softDeleteRecord(f, reason),
+              deletedRestoredMaterials: restoreMaterials,
+            }
+          : f
+      ),
       logs: [log, ...db.logs].slice(0, 500),
     });
-    showToast(`Đã xóa lô thành phẩm ${existing.serialCode}.`);
+    showToast(`Đã chuyển ${existing.serialCode} vào Thùng rác (lưu 30 ngày).`);
   };
 
   // --- SALES ORDERS ---
@@ -1223,7 +1673,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'DELETE',
       'order',
       id,
-      `Xóa đơn hàng ${existing.orderCode}${restoreStock ? ' (đã hoàn tồn kho)' : ''}`,
+      `Chuyển đơn hàng ${existing.orderCode} vào Thùng rác (30 ngày)${restoreStock ? ' (đã hoàn tồn kho)' : ''}`,
       reason,
       existing,
       null
@@ -1233,10 +1683,17 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...db,
       batches: nextBatches,
       finishedGoods: nextFg,
-      orders: db.orders.filter((o) => o.id !== id),
+      orders: db.orders.map((o) =>
+        o.id === id
+          ? {
+              ...softDeleteRecord(o, reason),
+              deletedRestoredStock: restoreStock,
+            }
+          : o
+      ),
       logs: [log, ...db.logs].slice(0, 500),
     });
-    showToast(`Đã xóa đơn ${existing.orderCode} và ghi nhận vào Audit Log.`);
+    showToast(`Đã chuyển đơn ${existing.orderCode} vào Thùng rác (lưu 30 ngày).`);
   };
 
   // --- CATALOGS & SETTINGS ---
@@ -1404,6 +1861,148 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [db, isDemoMode, persistDb, showToast]);
 
+  const trashItems = getTrashItems(db);
+
+  const createManualSnapshot = useCallback(async () => {
+    const uid = user?.uid || 'local';
+    const snap = createSnapshotObject(db, 'MANUAL');
+    await saveSnapshotLocal(uid, snap);
+    if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+      await saveSnapshotRemote(user.uid, snap).catch(() => {});
+    }
+    const updated = await listSnapshotsLocal(uid);
+    setSnapshots(updated);
+    showToast(`Đã chụp nhanh dữ liệu (${snap.dateKey})!`);
+  }, [db, user, isDemoMode, showToast]);
+
+  const restoreFromSnapshot = useCallback(
+    async (dateKey: string) => {
+      const target = snapshots.find((s) => s.dateKey === dateKey);
+      if (!target) {
+        showToast('Không tìm thấy bản ảnh chụp nhanh đã chọn.', 'error');
+        return;
+      }
+      const uid = user?.uid || 'local';
+      const preSnap = createSnapshotObject(db, 'PRE_RESTORE');
+      await saveSnapshotLocal(uid, preSnap);
+      if (user && isFirebaseConfigured && navigator.onLine && !isDemoMode) {
+        await saveSnapshotRemote(user.uid, preSnap).catch(() => {});
+      }
+      const restored: ErpiDatabase = {
+        ...target.payload,
+        settings: {
+          ...createDefaultSettings(),
+          ...target.payload.settings,
+          pinHash: db.settings.pinHash,
+        },
+      };
+      await persistDb(restored);
+      const updatedSnaps = await listSnapshotsLocal(uid);
+      setSnapshots(updatedSnaps);
+      showToast(`Đã khôi phục dữ liệu từ bản chụp ${dateKey} (đã tự tạo bản dự phòng PRE_RESTORE).`);
+    },
+    [snapshots, db, user, isDemoMode, persistDb, showToast]
+  );
+
+  const restoreFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      if (entityType === 'batch') {
+        const target = db.batches.find((b) => b.id === id);
+        if (!target) return;
+        const log = makeLog('UPDATE', 'inbound', id, `Khôi phục lô ${target.batchCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục lô ${target.batchCode}.`);
+        return;
+      }
+
+      if (entityType === 'finished_good') {
+        const target = db.finishedGoods.find((f) => f.id === id);
+        if (!target) return;
+        let nextBatches = db.batches;
+        if (target.deletedRestoredMaterials && target.remainingQty > 0) {
+          nextBatches = db.batches.map((b) => {
+            const matched = target.components.filter((c) => c.batchId === b.id);
+            if (matched.length === 0) return b;
+            const deduct = matched.reduce((s, c) => s + c.qty * target.remainingQty, 0);
+            return { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) };
+          });
+        }
+        const restored = restoreSoftDeletedRecord(target);
+        delete restored.deletedRestoredMaterials;
+        const log = makeLog('UPDATE', 'assembly', id, `Khôi phục thành phẩm ${target.serialCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+        await persistDb({
+          ...db,
+          batches: nextBatches,
+          finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
+          logs: [log, ...db.logs].slice(0, 500),
+        });
+        showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
+        return;
+      }
+
+      const target = db.orders.find((o) => o.id === id);
+      if (!target) return;
+      let nextBatches = db.batches;
+      let nextFg = db.finishedGoods;
+      if (target.deletedRestoredStock && target.status !== 'cancelled') {
+        nextBatches = db.batches.map((b) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))) } : b;
+        });
+        nextFg = db.finishedGoods.map((f) => {
+          const deduct = target.items
+            .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+            .reduce((s, i) => s + i.qty, 0);
+          return deduct > 0 ? { ...f, remainingQty: Math.max(0, Number((f.remainingQty - deduct).toFixed(4))) } : f;
+        });
+      }
+      const restored = restoreSoftDeletedRecord(target);
+      delete restored.deletedRestoredStock;
+      const log = makeLog('UPDATE', 'order', id, `Khôi phục đơn hàng ${target.orderCode} từ Thùng rác`, 'Khôi phục từ Thùng rác 30 ngày');
+      await persistDb({
+        ...db,
+        batches: nextBatches,
+        finishedGoods: nextFg,
+        orders: db.orders.map((o) => (o.id === id ? restored : o)),
+        logs: [log, ...db.logs].slice(0, 500),
+      });
+      showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
+    },
+    [db, makeLog, persistDb, showToast]
+  );
+
+  const permanentDeleteFromTrash = useCallback(
+    async (entityType: TrashItemView['entityType'], id: string) => {
+      await persistDb({
+        ...db,
+        batches: entityType === 'batch' ? db.batches.filter((b) => b.id !== id) : db.batches,
+        finishedGoods:
+          entityType === 'finished_good'
+            ? db.finishedGoods.filter((f) => f.id !== id)
+            : db.finishedGoods,
+        orders: entityType === 'order' ? db.orders.filter((o) => o.id !== id) : db.orders,
+      });
+      showToast('Đã xóa vĩnh viễn bản ghi khỏi Thùng rác.');
+    },
+    [db, persistDb, showToast]
+  );
+
+  const emptyTrash = useCallback(async () => {
+    await persistDb({
+      ...db,
+      batches: db.batches.filter((b) => !b.deleted),
+      finishedGoods: db.finishedGoods.filter((f) => !f.deleted),
+      orders: db.orders.filter((o) => !o.deleted),
+    });
+    showToast('Đã dọn sạch toàn bộ Thùng rác.');
+  }, [db, persistDb, showToast]);
+
   return (
     <ErpiContext.Provider
       value={{
@@ -1455,6 +2054,15 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncNttStore,
         lastSheetsSyncAt,
         syncSheetsNow,
+        isOnline,
+        offlineQueueCount,
+        snapshots,
+        createManualSnapshot,
+        restoreFromSnapshot,
+        trashItems,
+        restoreFromTrash,
+        permanentDeleteFromTrash,
+        emptyTrash,
       }}
     >
       {children}

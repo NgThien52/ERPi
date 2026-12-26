@@ -29,7 +29,7 @@ export const AssemblyTab: React.FC = () => {
   // Only in-stock main material batches, sorted FIFO (oldest first)
   const fifoBatches = useMemo(() => {
     return db.batches
-      .filter((b) => b.remainingQty > 0)
+      .filter((b) => !b.deleted && b.remainingQty > 0)
       .sort((a, b) => new Date(a.receivedDate).getTime() - new Date(b.receivedDate).getTime());
   }, [db.batches]);
 
@@ -470,10 +470,12 @@ export const AssemblyTab: React.FC = () => {
             Lịch sử xuất xưởng & Tem QR
           </h2>
           <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto pr-1">
-            {db.finishedGoods.length === 0 ? (
+            {db.finishedGoods.filter((fg) => !fg.deleted).length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-8">Chưa có lệnh lắp ráp nào.</p>
             ) : (
-              db.finishedGoods.map((fg) => (
+              db.finishedGoods
+                .filter((fg) => !fg.deleted)
+                .map((fg) => (
                 <div key={fg.id} className="py-3 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">

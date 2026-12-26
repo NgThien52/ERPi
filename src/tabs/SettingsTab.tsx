@@ -72,6 +72,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     syncNttStore,
     lastSheetsSyncAt,
     syncSheetsNow,
+    snapshots,
+    createManualSnapshot,
+    restoreFromSnapshot,
+    trashItems,
+    restoreFromTrash,
+    permanentDeleteFromTrash,
+    emptyTrash,
     showToast,
   } = useErpi();
 
@@ -921,6 +928,119 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                   Khôi phục từ tệp (.json)
                 </button>
               </div>
+            </div>
+            {/* Layer 3: Daily Auto-Snapshots */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                    <History className="w-4 h-4 text-[#0284C7]" />
+                    Lớp 3: Ảnh chụp nhanh định kỳ (Snapshots)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tự động chụp mỗi ngày vào IndexedDB &amp; /erpi_snapshots. Tự tạo bản dự phòng PRE_RESTORE trước khi khôi phục.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void createManualSnapshot()}
+                  className="px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shrink-0"
+                >
+                  Chụp nhanh ngay
+                </button>
+              </div>
+              {snapshots.length === 0 ? (
+                <p className="text-xs text-slate-400">Chưa có ảnh chụp nhanh nào.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto text-xs">
+                  {snapshots.slice(0, 10).map((s) => (
+                    <div key={s.dateKey} className="py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0F172A] font-mono">
+                          {s.dateKey}{' '}
+                          <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {s.triggerSource}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {s.summary.inventoryCount} lô • {s.summary.bomCount} BOM •{' '}
+                          {s.summary.orderCount} đơn ({formatVND(s.summary.totalRevenue)})
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void restoreFromSnapshot(s.dateKey)}
+                        className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] hover:bg-slate-50 text-xs font-semibold text-[#0284C7] shrink-0"
+                      >
+                        Khôi phục
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Layer 4: 30-Day Soft Recycle Bin */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                    <Trash2 className="w-4 h-4 text-[#DC2626]" />
+                    Lớp 4: Thùng rác mềm (Lưu 30 ngày) ({trashItems.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Các lô vật tư, thành phẩm và đơn hàng đã xóa được giữ an toàn 30 ngày trước khi tự động dọn.
+                  </p>
+                </div>
+                {trashItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void emptyTrash()}
+                    className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-[#DC2626] text-xs font-semibold shrink-0"
+                  >
+                    Dọn sạch thùng rác
+                  </button>
+                )}
+              </div>
+              {trashItems.length === 0 ? (
+                <p className="text-xs text-slate-400">Thùng rác đang trống.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
+                  {trashItems.map((item) => (
+                    <div
+                      key={`${item.entityType}_${item.id}`}
+                      className="py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0F172A] truncate">
+                          <span className="font-mono text-[#0284C7] mr-1.5">[{item.code}]</span>
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Lý do: {item.deletedReason} • Còn {item.daysRemaining} ngày
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void restoreFromTrash(item.entityType, item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#16A34A] font-semibold"
+                        >
+                          Khôi phục
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void permanentDeleteFromTrash(item.entityType, item.id)}
+                          className="px-2 py-1 rounded-lg text-slate-400 hover:text-[#DC2626] hover:bg-red-50"
+                          title="Xóa vĩnh viễn"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -74,7 +74,10 @@ function endOfDay(d: Date): Date {
 }
 
 export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
-  const activeOrders = db.orders.filter((o) => o.status !== 'cancelled');
+  const activeBatches = db.batches.filter((b) => !b.deleted);
+  const activeFinished = db.finishedGoods.filter((f) => !f.deleted);
+  const allNonDeletedOrders = db.orders.filter((o) => !o.deleted);
+  const activeOrders = allNonDeletedOrders.filter((o) => o.status !== 'cancelled');
   const totalRevenue = activeOrders.reduce(
     (sum, o) => sum + Math.max(0, o.goodsTotal - o.discount),
     0
@@ -87,11 +90,11 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
     totalRevenue > 0 ? Number(((netProfit / totalRevenue) * 100).toFixed(1)) : 0;
   const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
 
-  const rawMaterialCapital = db.batches.reduce(
+  const rawMaterialCapital = activeBatches.reduce(
     (sum, b) => sum + b.remainingQty * b.unitCost,
     0
   );
-  const finishedProductCapital = db.finishedGoods.reduce(
+  const finishedProductCapital = activeFinished.reduce(
     (sum, f) => sum + f.remainingQty * f.unitCogs,
     0
   );
@@ -139,13 +142,13 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
   );
 
   // Recent 5 orders
-  const recentOrders = [...db.orders]
+  const recentOrders = [...allNonDeletedOrders]
     .sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime())
     .slice(0, 5);
 
   // Recent 5 stock events (from batches + finishedGoods + overheads)
   const stockEvents: RecentStockEvent[] = [
-    ...db.batches.map((b) => {
+    ...activeBatches.map((b) => {
       const p = db.products.find((x) => x.id === b.productId);
       return {
         id: b.id,
@@ -155,7 +158,7 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
         type: 'inbound' as const,
       };
     }),
-    ...db.finishedGoods.map((f) => ({
+    ...activeFinished.map((f) => ({
       id: f.id,
       timestamp: f.assembledDate,
       title: `Xuất xưởng ${f.serialCode}`,
@@ -354,8 +357,8 @@ export function computeChartSeries(
   db: ErpiDatabase,
   range: ChartRange
 ): { buckets: ChartBucket[]; hasOrders: boolean } {
-  const { windows, hasOrders } = buildChartWindows(range, db.orders);
-  const activeOrders = db.orders.filter((o) => o.status !== 'cancelled');
+  const activeOrders = db.orders.filter((o) => !o.deleted && o.status !== 'cancelled');
+  const { windows, hasOrders } = buildChartWindows(range, activeOrders);
 
   const buckets: ChartBucket[] = windows.map((w) => {
     const sMs = w.start.getTime();

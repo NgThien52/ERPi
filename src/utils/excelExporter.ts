@@ -66,9 +66,10 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
   XLSX.utils.book_append_sheet(wb, wsOverview, 'Tong_Quan_Tai_Chinh');
 
   // Sheet 2: Kho_Vat_Tu
+  const activeBatches = db.batches.filter((b) => !b.deleted);
   const inventoryRows =
-    db.batches.length > 0
-      ? db.batches.map((b) => {
+    activeBatches.length > 0
+      ? activeBatches.map((b) => {
           const prod = db.products.find((p) => p.id === b.productId);
           const cat = prod ? db.categories.find((c) => c.id === prod.categoryId) : undefined;
           const sup = db.suppliers.find((s) => s.id === b.supplierId);
@@ -102,9 +103,10 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
   XLSX.utils.book_append_sheet(wb, wsInventory, 'Kho_Vat_Tu');
 
   // Sheet 3: Lap_Rap_BOM
+  const activeFinished = db.finishedGoods.filter((fg) => !fg.deleted);
   const bomRows =
-    db.finishedGoods.length > 0
-      ? db.finishedGoods.map((fg) => ({
+    activeFinished.length > 0
+      ? activeFinished.map((fg) => ({
           'Mã thành phẩm': fg.serialCode,
           'Tên thành phẩm': fg.name,
           'SL xuất xưởng': fg.quantity,
@@ -133,9 +135,10 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
   XLSX.utils.book_append_sheet(wb, wsBom, 'Lap_Rap_BOM');
 
   // Sheet 4: Don_Hang
+  const activeOrders = db.orders.filter((o) => !o.deleted);
   const orderRows =
-    db.orders.length > 0
-      ? db.orders.map((o) => ({
+    activeOrders.length > 0
+      ? activeOrders.map((o) => ({
           'Mã đơn': o.orderCode,
           'Ngày tạo': formatDateTimeVN(o.orderDate),
           'Khách hàng': o.customerName,

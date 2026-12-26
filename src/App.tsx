@@ -43,6 +43,8 @@ export const App: React.FC = () => {
     isDemoMode,
     isFirebaseReady,
     user,
+    isOnline,
+    offlineQueueCount,
     exitDemoMode,
     resetDemoData,
     lockApp,
@@ -208,6 +210,13 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
+              {(!isOnline || offlineQueueCount > 0) && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] lg:text-[13px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  {!isOnline
+                    ? `Ngoại tuyến (Chờ đồng bộ: ${offlineQueueCount})`
+                    : `Đang đồng bộ: ${offlineQueueCount}`}
+                </span>
+              )}
               <span
                 data-tour="header-status"
                 className={`hidden sm:inline-flex items-center px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-full text-[11px] lg:text-[14px] font-bold ${

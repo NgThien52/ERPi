@@ -182,3 +182,36 @@ function onEdit(e) {
     sheet.getRange(row, updatedCol).setValue(Date.now());
   }
 }
+
+/**
+ * Sao lưu định kỳ hằng tuần: Nhân bản Google Trang tính hiện tại vào thư mục ERPi_Auto_Backups trên Google Drive
+ */
+function backupSpreadsheetToDrive() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var folderName = 'ERPi_Auto_Backups';
+  var folders = DriveApp.getFoldersByName(folderName);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+
+  var dateStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var backupName = 'ERPi_Auto_Backup_' + dateStr;
+  var file = DriveApp.getFileById(ss.getId());
+  file.makeCopy(backupName, folder);
+}
+
+/**
+ * Chạy hàm này 1 lần trong Apps Script Editor để cài lịch sao lưu tự động mỗi tuần
+ */
+function setupWeeklyBackupTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'backupSpreadsheetToDrive') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('backupSpreadsheetToDrive')
+    .timeBased()
+    .everyWeeks(1)
+    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
+    .atHour(2)
+    .create();
+}

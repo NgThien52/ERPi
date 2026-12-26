@@ -136,6 +136,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const filteredBatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     return db.batches.filter((b) => {
+      if (b.deleted) return false;
       const p = db.products.find((x) => x.id === b.productId);
       if (selectedCat !== 'all' && p?.categoryId !== selectedCat) return false;
       if (!q) return true;
@@ -223,7 +224,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             }`}
           >
             <Package className="w-4 h-4" />
-            Vật tư chính ({db.batches.filter((b) => b.remainingQty > 0).length})
+            Vật tư chính ({db.batches.filter((b) => !b.deleted && b.remainingQty > 0).length})
           </button>
           <button
             type="button"
@@ -247,7 +248,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             }`}
           >
             <Cpu className="w-4 h-4" />
-            Thành phẩm ({db.finishedGoods.reduce((s, f) => s + f.remainingQty, 0)})
+            Thành phẩm ({db.finishedGoods.filter((f) => !f.deleted).reduce((s, f) => s + f.remainingQty, 0)})
           </button>
         </div>
 
