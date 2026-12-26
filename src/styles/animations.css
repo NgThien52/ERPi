@@ -78,7 +78,9 @@
 }
 
 .erpi-page-enter {
-  animation: erpiPageEnter var(--dur-tab) var(--ease-smooth) both;
+  opacity: 1;
+  transform: none;
+  animation: erpiPageEnter var(--dur-tab) var(--ease-smooth) forwards;
   will-change: transform, opacity;
 }
 

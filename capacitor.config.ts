@@ -4,9 +4,12 @@ const config: CapacitorConfig = {
   appId: 'vn.erpi.app',
   appName: 'ERPi',
   webDir: 'dist',
+  server: {
+    androidScheme: 'https',
+  },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#DCE2EA',
   },
   plugins: {
     CapacitorUpdater: {
@@ -14,7 +17,7 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#FFFFFF',
+      backgroundColor: '#E3E8EF',
     },
   },
 };

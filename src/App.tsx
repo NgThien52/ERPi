@@ -24,6 +24,7 @@ import { TabId } from './types/erpi';
 import { LockScreen } from './components/LockScreen';
 import { ProductTour } from './components/ProductTour';
 import { TabInfoModal } from './components/TabInfoModal';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { DashboardTab } from './tabs/DashboardTab';
 import { InventoryTab } from './tabs/InventoryTab';
 import { AssemblyTab } from './tabs/AssemblyTab';
@@ -429,26 +430,28 @@ export const App: React.FC = () => {
 
         {/* TAB VIEWPORT */}
         <main className="flex-1 p-4 sm:p-6 lg:px-7 lg:py-6 pb-24 lg:pb-8 w-full max-w-none">
-          <div key={activeTab} className="erpi-page-enter">
-            {activeTab === 'dashboard' && (
-              <DashboardTab
-                onQuickInbound={(prodId) => {
-                  setQuickInboundProdId(prodId);
-                  setActiveTab('inventory');
-                }}
-              />
-            )}
-            {activeTab === 'inventory' && (
-              <InventoryTab
-                preselectedProductId={quickInboundProdId}
-                onClearPreselect={() => setQuickInboundProdId(null)}
-              />
-            )}
-            {activeTab === 'assembly' && <AssemblyTab />}
-            {activeTab === 'orders' && <OrdersTab />}
-            {activeTab === 'warranty_finance' && <WarrantyFinanceTab />}
-            {activeTab === 'settings' && <SettingsTab />}
-          </div>
+          <AppErrorBoundary key={activeTab}>
+            <div key={activeTab} className="erpi-page-enter">
+              {activeTab === 'dashboard' && (
+                <DashboardTab
+                  onQuickInbound={(prodId) => {
+                    setQuickInboundProdId(prodId);
+                    setActiveTab('inventory');
+                  }}
+                />
+              )}
+              {activeTab === 'inventory' && (
+                <InventoryTab
+                  preselectedProductId={quickInboundProdId}
+                  onClearPreselect={() => setQuickInboundProdId(null)}
+                />
+              )}
+              {activeTab === 'assembly' && <AssemblyTab />}
+              {activeTab === 'orders' && <OrdersTab />}
+              {activeTab === 'warranty_finance' && <WarrantyFinanceTab />}
+              {activeTab === 'settings' && <SettingsTab />}
+            </div>
+          </AppErrorBoundary>
         </main>
       </div>
 

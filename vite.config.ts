@@ -7,15 +7,5 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          charts: ['recharts'],
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/database'],
-          xlsx: ['xlsx'],
-        },
-      },
-    },
   },
 });
