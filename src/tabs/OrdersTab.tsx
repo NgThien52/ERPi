@@ -264,7 +264,10 @@ export const OrdersTab: React.FC = () => {
 
         {/* SMART PASTE + CUSTOMER INFO */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="space-y-2.5 bg-sky-50/60 border border-sky-100 rounded-xl p-3.5">
+          <div
+            data-tour="smart-paste"
+            className="space-y-2.5 bg-sky-50/60 border border-sky-100 rounded-xl p-3.5"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#0284C7] flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4" />
@@ -625,6 +628,7 @@ export const OrdersTab: React.FC = () => {
 
             <button
               type="submit"
+              data-tour="order-checkout"
               disabled={cart.length === 0}
               className="w-full mt-2 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 transition"
             >

@@ -179,6 +179,7 @@ export const AssemblyTab: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* LEFT: DYNAMIC BOM BUILDER */}
         <form
+          data-tour="bom-workspace"
           onSubmit={handleSubmitAssembly}
           className="lg:col-span-2 bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4"
         >
@@ -447,6 +448,7 @@ export const AssemblyTab: React.FC = () => {
 
             <button
               type="submit"
+              data-tour="btn-export-qr"
               disabled={stockErrors.length > 0 || resolvedComponents.length === 0}
               className="px-5 py-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition"
             >

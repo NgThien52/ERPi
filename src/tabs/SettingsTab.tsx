@@ -382,7 +382,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
 
           <div className="space-y-4">
             {/* Layer 1 + Layer 2 + Biometric Security Card */}
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4">
+            <div
+              data-tour="settings-security"
+              className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                   <Lock className="w-4 h-4 text-[#0284C7]" />

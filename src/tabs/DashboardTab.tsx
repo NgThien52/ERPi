@@ -7,15 +7,6 @@ import {
   Award,
   ArrowRight,
   CalendarRange,
-  CheckCircle2,
-  Circle,
-  FlaskConical,
-  BookOpen,
-  Store,
-  Wrench,
-  ShoppingCart,
-  Sparkles,
-  X,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -28,24 +19,14 @@ import {
   Legend,
 } from 'recharts';
 import { useErpi } from '../context/ErpiContext';
-import { DEFAULT_REAL_SHOP_NAME } from '../data/demoPreset';
-import { TabId } from '../types/erpi';
 import { formatNumber, formatVND } from '../utils/format';
 
 interface DashboardTabProps {
   onQuickInbound: (productId: string) => void;
-  onNavigateTab: (tab: TabId) => void;
-  onOpenInventoryCreate: () => void;
-  onOpenGuide: () => void;
 }
 
-export const DashboardTab: React.FC<DashboardTabProps> = ({
-  onQuickInbound,
-  onNavigateTab,
-  onOpenInventoryCreate,
-  onOpenGuide,
-}) => {
-  const { db, isDemoMode, enterDemoMode, updateSettings } = useErpi();
+export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) => {
+  const { db } = useErpi();
   const [chartRange, setChartRange] = useState<'week' | 'month'>('week');
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
@@ -56,10 +37,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [shopNameInput, setShopNameInput] = useState(db.settings.shopName);
-  const [industryInput, setIndustryInput] = useState(db.settings.industry || '');
-  const [savingProfile, setSavingProfile] = useState(false);
 
   const kpis = useMemo(() => {
     const activeOrders = db.orders.filter((o) => o.status !== 'cancelled');
@@ -153,41 +130,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     return buckets;
   }, [db.orders, chartRange]);
 
-  const isEmptyRealWorkspace =
-    !isDemoMode &&
-    db.products.length === 0 &&
-    db.batches.length === 0 &&
-    db.orders.length === 0;
-
-  const step1Done =
-    db.settings.shopName.trim().length > 0 &&
-    db.settings.shopName.trim() !== DEFAULT_REAL_SHOP_NAME;
-  const step2Done = db.products.length > 0 || db.batches.length > 0;
-  const step3Done = db.bomTemplates.length > 0 || db.finishedGoods.length > 0;
-  const step4Done = db.orders.length > 0;
-
-  const handleSaveQuickProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shopNameInput.trim()) return;
-    setSavingProfile(true);
-    try {
-      await updateSettings(
-        {
-          shopName: shopNameInput.trim(),
-          industry: industryInput.trim(),
-        },
-        'Thiết lập thông tin cửa hàng/xưởng ban đầu'
-      );
-      setShowProfileModal(false);
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
   return (
     <div className="space-y-5 lg:space-y-6">
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
+      <div data-tour="kpi-cards" className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
         <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 lg:px-7 lg:py-6 shadow-xs">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs lg:text-[13px] font-semibold uppercase tracking-wider text-slate-500">
@@ -286,224 +232,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Onboarding Checklist for Empty Real Workspace */}
-      {isEmptyRealWorkspace && (
-        <div className="bg-white border border-sky-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A]">
-                  Chào mừng đến với ERPi — Hướng dẫn khởi tạo nhanh (4 bước)
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Không gian làm việc của bạn đang trống. Bắt đầu nhập dữ liệu thật theo 4 bước dưới đây hoặc trải nghiệm ngay với Dữ liệu mẫu.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onOpenGuide}
-                className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-              >
-                <BookOpen className="w-4 h-4 text-[#0284C7]" />
-                Hướng dẫn 3 bước
-              </button>
-              <button
-                type="button"
-                onClick={enterDemoMode}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
-              >
-                <FlaskConical className="w-4 h-4" />
-                Trải nghiệm với Dữ liệu mẫu (Demo)
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Step 1 */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-slate-50/60 p-4 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                {step1Done ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    1. Thiết lập tên cửa hàng/xưởng & ngành hàng
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Hiện tại: <span className="font-semibold text-slate-700">{db.settings.shopName}</span>
-                    {db.settings.industry ? ` (${db.settings.industry})` : ''}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShopNameInput(db.settings.shopName);
-                  setIndustryInput(db.settings.industry || '');
-                  setShowProfileModal(true);
-                }}
-                className="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1"
-              >
-                <Store className="w-3.5 h-3.5" />
-                Thiết lập
-              </button>
-            </div>
-
-            {/* Step 2 */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-slate-50/60 p-4 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                {step2Done ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    2. Tạo vật tư / nguyên liệu đầu tiên
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Thêm danh mục sản phẩm và nhập lô hàng đầu tiên vào kho.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenInventoryCreate}
-                className="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1"
-              >
-                <Boxes className="w-3.5 h-3.5" />
-                Tạo vật tư
-              </button>
-            </div>
-
-            {/* Step 3 */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-slate-50/60 p-4 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                {step3Done ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    3. Thiết lập công thức định mức (BOM)
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Có thể bỏ qua nếu bạn chỉ bán thương mại không lắp ráp.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('assembly')}
-                className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
-              >
-                <Wrench className="w-3.5 h-3.5 text-[#0284C7]" />
-                Lắp ráp
-              </button>
-            </div>
-
-            {/* Step 4 */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-slate-50/60 p-4 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                {step4Done ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    4. Tạo đơn hàng đầu tiên
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Lên đơn bán hàng để tự động trừ kho & tính lãi ròng.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('orders')}
-                className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 text-[#16A34A]" />
-                Đơn hàng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Quick Profile Setup Modal */}
-      {showProfileModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveQuickProfile}
-            className="bg-white border border-[#E2E8F0] rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-[#0F172A]">
-                Thiết lập thông tin cửa hàng / xưởng
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowProfileModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tên cửa hàng / xưởng
-              </label>
-              <input
-                type="text"
-                value={shopNameInput}
-                onChange={(e) => setShopNameInput(e.target.value)}
-                placeholder="Ví dụ: Cửa hàng Minh Phát"
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Ngành hàng / Lĩnh vực
-              </label>
-              <input
-                type="text"
-                value={industryInput}
-                onChange={(e) => setIndustryInput(e.target.value)}
-                placeholder="Ví dụ: Linh kiện điện tử, Nội thất, Mỹ phẩm..."
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowProfileModal(false)}
-                className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold"
-              >
-                {savingProfile ? 'Đang lưu...' : 'Lưu thông tin'}
-              </button>
-            </div>
-          </form>
         </div>
       )}
 

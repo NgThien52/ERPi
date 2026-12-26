@@ -19,7 +19,7 @@ import {
 import { useErpi } from './context/ErpiContext';
 import { TabId } from './types/erpi';
 import { LockScreen } from './components/LockScreen';
-import { UserGuideModal } from './components/UserGuideModal';
+import { ProductTour } from './components/ProductTour';
 import { DashboardTab } from './tabs/DashboardTab';
 import { InventoryTab } from './tabs/InventoryTab';
 import { AssemblyTab } from './tabs/AssemblyTab';
@@ -43,7 +43,6 @@ export const App: React.FC = () => {
     isDemoMode,
     isFirebaseReady,
     user,
-    enterDemoMode,
     exitDemoMode,
     resetDemoData,
     lockApp,
@@ -52,7 +51,6 @@ export const App: React.FC = () => {
   } = useErpi();
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [quickInboundProdId, setQuickInboundProdId] = useState<string | null>(null);
-  const [autoOpenInbound, setAutoOpenInbound] = useState<boolean>(false);
   const [showUserGuide, setShowUserGuide] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
 
@@ -125,7 +123,7 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav data-tour="sidebar-nav" className="flex-1 p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -148,7 +146,10 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="p-3 border-t border-[#E2E8F0] space-y-2">
-          <div className="px-3 py-2 rounded-xl bg-slate-50 border border-[#E2E8F0] text-[11px] space-y-0.5">
+          <div
+            data-tour="demo-status"
+            className="px-3 py-2 rounded-xl bg-slate-50 border border-[#E2E8F0] text-[11px] space-y-0.5"
+          >
             <div className="font-bold text-[#0F172A] truncate">{db.settings.shopName}</div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Trạng thái:</span>
@@ -208,6 +209,7 @@ export const App: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <span
+                data-tour="header-status"
                 className={`hidden sm:inline-flex items-center px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-full text-[11px] lg:text-[14px] font-bold ${
                   isDemoMode
                     ? 'bg-amber-50 text-amber-700'
@@ -272,20 +274,12 @@ export const App: React.FC = () => {
                 setQuickInboundProdId(prodId);
                 setActiveTab('inventory');
               }}
-              onNavigateTab={(tab) => setActiveTab(tab)}
-              onOpenInventoryCreate={() => {
-                setAutoOpenInbound(true);
-                setActiveTab('inventory');
-              }}
-              onOpenGuide={() => setShowUserGuide(true)}
             />
           )}
           {activeTab === 'inventory' && (
             <InventoryTab
               preselectedProductId={quickInboundProdId}
               onClearPreselect={() => setQuickInboundProdId(null)}
-              autoOpenInbound={autoOpenInbound}
-              onClearAutoOpen={() => setAutoOpenInbound(false)}
             />
           )}
           {activeTab === 'assembly' && <AssemblyTab />}
@@ -295,7 +289,10 @@ export const App: React.FC = () => {
       </div>
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E2E8F0] safe-bottom shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+      <nav
+        data-tour="mobile-nav"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E2E8F0] safe-bottom shadow-[0_-2px_10px_rgba(15,23,42,0.04)]"
+      >
         <div className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -317,13 +314,12 @@ export const App: React.FC = () => {
         </div>
       </nav>
 
-      {/* USER GUIDE MODAL */}
-      <UserGuideModal
+      {/* INTERACTIVE SPOTLIGHT PRODUCT TOUR */}
+      <ProductTour
         open={showUserGuide}
-        onClose={() => setShowUserGuide(false)}
+        activeTab={activeTab}
         onNavigateTab={(tab) => setActiveTab(tab)}
-        isDemoMode={isDemoMode}
-        onEnterDemo={enterDemoMode}
+        onClose={() => setShowUserGuide(false)}
       />
 
       {/* TOAST NOTIFICATION */}

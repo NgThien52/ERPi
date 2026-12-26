@@ -205,7 +205,10 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     <div className="space-y-4">
       {/* Sub-tab header + Quick Inbound CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-xs">
+        <div
+          data-tour="inventory-subtabs"
+          className="inline-flex bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-xs"
+        >
           <button
             type="button"
             onClick={() => setSubTab('materials')}
@@ -247,6 +250,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         {subTab === 'materials' && (
           <button
             type="button"
+            data-tour="btn-import-stock"
             onClick={() => setShowInboundModal(true)}
             className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition"
           >
