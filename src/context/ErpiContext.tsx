@@ -17,7 +17,7 @@ import {
   SalesOrder,
   Supplier,
 } from '../types/erpi';
-import { createInitialMockData, DEFAULT_DEMO_PIN } from '../data/mockData';
+import { createDemoPresetData, createEmptyDatabase, DEFAULT_DEMO_PIN } from '../data/demoPreset';
 import {
   isFirebaseConfigured,
   publishPublicWarranty,
@@ -39,7 +39,10 @@ import {
   maskPhone,
 } from '../utils/format';
 
-const LOCAL_STORAGE_KEY = 'erpi_local_db_v1';
+const getRealStorageKey = (uid?: string | null) =>
+  uid ? `erpi_real_db_${uid}` : 'erpi_real_db_v1';
+const DEMO_SANDBOX_KEY = 'erpi_demo_sandbox_v1';
+const DEMO_ACTIVE_KEY = 'erpi_demo_active_v1';
 
 export interface ToastMessage {
   id: string;
@@ -59,6 +62,7 @@ interface ErpiContextValue {
   loginGoogle: () => Promise<void>;
   logoutGoogle: () => Promise<void>;
   enterDemoMode: () => void;
+  exitDemoMode: () => void;
   unlockApp: (pin: string) => Promise<boolean>;
   verifyPin: (pin: string) => Promise<boolean>;
   lockApp: () => void;
@@ -141,34 +145,69 @@ interface ErpiContextValue {
 
 const ErpiContext = createContext<ErpiContextValue | null>(null);
 
-function loadLocalDb(): ErpiDatabase {
+function loadRealDb(uid?: string | null): ErpiDatabase {
+  const key = getRealStorageKey(uid);
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw) as ErpiDatabase;
       if (parsed && Array.isArray(parsed.products) && parsed.settings) {
         if (!parsed.settings.githubRepo || parsed.settings.githubRepo === 'your-username/ERPi') {
           parsed.settings.githubRepo = 'NgThien52/ERPi';
-          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
+          localStorage.setItem(key, JSON.stringify(parsed));
         }
         return parsed;
       }
     }
   } catch {
-    // Fallback to mock
+    // Fallback to clean empty workspace
   }
-  const mock = createInitialMockData();
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(mock));
-  return mock;
+  const empty = createEmptyDatabase();
+  try {
+    localStorage.setItem(key, JSON.stringify(empty));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return empty;
+}
+
+function loadDemoDb(): ErpiDatabase {
+  try {
+    const raw = sessionStorage.getItem(DEMO_SANDBOX_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ErpiDatabase;
+      if (parsed && Array.isArray(parsed.products) && parsed.settings) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback to preset demo data
+  }
+  const preset = createDemoPresetData();
+  try {
+    sessionStorage.setItem(DEMO_SANDBOX_KEY, JSON.stringify(preset));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return preset;
 }
 
 export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [db, setDb] = useState<ErpiDatabase>(() => loadLocalDb());
+  const [realDb, setRealDb] = useState<ErpiDatabase>(() => loadRealDb());
+  const [demoDb, setDemoDb] = useState<ErpiDatabase>(() => loadDemoDb());
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(isFirebaseConfigured);
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(!isFirebaseConfigured);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(DEMO_ACTIVE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const db = isDemoMode ? demoDb : realDb;
 
   const toastTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
@@ -182,16 +221,26 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, 3600);
   }, []);
 
-  // Persist helper (local + Firebase when authenticated)
+  // Persist helper (isolated: Demo -> sessionStorage only; Real -> localStorage + Firebase)
   const persistDb = useCallback(
     async (next: ErpiDatabase) => {
-      setDb(next);
+      if (isDemoMode) {
+        setDemoDb(next);
+        try {
+          sessionStorage.setItem(DEMO_SANDBOX_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore quota errors
+        }
+        return;
+      }
+
+      setRealDb(next);
       try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(getRealStorageKey(user?.uid), JSON.stringify(next));
       } catch {
         // Ignore quota errors
       }
-      if (isFirebaseConfigured && user && !isDemoMode) {
+      if (isFirebaseConfigured && user) {
         try {
           await saveFullErpiData(next);
         } catch (err) {
@@ -211,18 +260,21 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const unsub = subscribeAuth((u) => {
       setUser(u);
+      if (u) {
+        setRealDb(loadRealDb(u.uid));
+      }
       setAuthLoading(false);
     });
     return unsub;
   }, []);
 
-  // Firebase Realtime Database subscription
+  // Firebase Realtime Database subscription (Real Mode only)
   useEffect(() => {
     if (!isFirebaseConfigured || !user || isDemoMode) return;
     const unsub = subscribeErpiData(
       (remoteData) => {
         if (remoteData && remoteData.settings) {
-          setDb({
+          const synced: ErpiDatabase = {
             categories: remoteData.categories || [],
             suppliers: remoteData.suppliers || [],
             products: remoteData.products || [],
@@ -233,7 +285,13 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             orders: remoteData.orders || [],
             logs: remoteData.logs || [],
             settings: remoteData.settings,
-          });
+          };
+          setRealDb(synced);
+          try {
+            localStorage.setItem(getRealStorageKey(user.uid), JSON.stringify(synced));
+          } catch {
+            // Ignore quota errors
+          }
         }
       },
       (err) => {
@@ -265,7 +323,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [isUnlocked, db.settings.autoLockMinutes]);
 
-  const actorName = user?.email || 'Chủ sở hữu (Demo)';
+  const actorName = isDemoMode ? 'Chủ sở hữu (Demo)' : user?.email || 'Chủ sở hữu';
 
   const makeLog = useCallback(
     (
@@ -350,8 +408,24 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [showToast]);
 
   const enterDemoMode = useCallback(() => {
+    setDemoDb(loadDemoDb());
+    try {
+      sessionStorage.setItem(DEMO_ACTIVE_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
     setIsDemoMode(true);
-    showToast('Đang chạy Chế độ Kiểm thử (Mock Data cục bộ).', 'info');
+    showToast('Đang xem Dữ liệu mẫu (Demo). Mọi thao tác không ảnh hưởng dữ liệu thật.', 'info');
+  }, [showToast]);
+
+  const exitDemoMode = useCallback(() => {
+    try {
+      sessionStorage.removeItem(DEMO_ACTIVE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setIsDemoMode(false);
+    showToast('Đã thoát Demo và quay về dữ liệu thật.', 'info');
   }, [showToast]);
 
   // --- INVENTORY ---
@@ -967,9 +1041,14 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const resetDemoData = async () => {
-    const fresh = createInitialMockData();
-    await persistDb(fresh);
-    showToast('Đã nạp lại dữ liệu mẫu đa ngành mặc định.', 'info');
+    const fresh = createDemoPresetData();
+    setDemoDb(fresh);
+    try {
+      sessionStorage.setItem(DEMO_SANDBOX_KEY, JSON.stringify(fresh));
+    } catch {
+      // Ignore storage errors
+    }
+    showToast('Đã đặt lại dữ liệu mẫu Demo về mặc định.', 'info');
   };
 
   const syncNttStore = async () => {
@@ -1035,6 +1114,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginGoogle,
         logoutGoogle,
         enterDemoMode,
+        exitDemoMode,
         unlockApp,
         verifyPin,
         lockApp,

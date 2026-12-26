@@ -29,11 +29,15 @@ const DELIVERY_ISSUES: DeliveryIssue[] = [
 interface InventoryTabProps {
   preselectedProductId?: string | null;
   onClearPreselect?: () => void;
+  autoOpenInbound?: boolean;
+  onClearAutoOpen?: () => void;
 }
 
 export const InventoryTab: React.FC<InventoryTabProps> = ({
   preselectedProductId,
   onClearPreselect,
+  autoOpenInbound,
+  onClearAutoOpen,
 }) => {
   const {
     db,
@@ -99,6 +103,15 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
       onClearPreselect?.();
     }
   }, [preselectedProductId, onClearPreselect]);
+
+  // Handle onboarding jump to open inbound modal
+  useEffect(() => {
+    if (autoOpenInbound) {
+      setSubTab('materials');
+      setShowInboundModal(true);
+      onClearAutoOpen?.();
+    }
+  }, [autoOpenInbound, onClearAutoOpen]);
 
   const selectedProduct = db.products.find((p) => p.id === inProductId);
   const selectedSupplier = db.suppliers.find((s) => s.id === inSupplierId);

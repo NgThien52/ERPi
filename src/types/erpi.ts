@@ -175,6 +175,7 @@ export interface AppSettings {
   googleSheetsWebhookUrl: string;
   autoLockMinutes: number; // Mặc định 5 phút
   shopName: string;
+  industry?: string;
   shopPhone: string;
   shopAddress: string;
   nttStoreLastSync?: string;

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Shield,
   Database,
@@ -14,6 +14,8 @@ import {
   KeyRound,
   RotateCcw,
   BookOpen,
+  FlaskConical,
+  LogOut,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import {
@@ -27,7 +29,11 @@ import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
 import { ErpiDatabase } from '../types/erpi';
 import { PinAuditModal } from '../components/PinAuditModal';
 
-export const SettingsTab: React.FC = () => {
+interface SettingsTabProps {
+  onOpenGuide?: () => void;
+}
+
+export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const {
     db,
     isFirebaseReady,
@@ -35,6 +41,8 @@ export const SettingsTab: React.FC = () => {
     isDemoMode,
     loginGoogle,
     logoutGoogle,
+    enterDemoMode,
+    exitDemoMode,
     updateSettings,
     updatePin,
     verifyPin,
@@ -55,11 +63,22 @@ export const SettingsTab: React.FC = () => {
 
   // General settings form
   const [shopName, setShopName] = useState(db.settings.shopName);
+  const [industry, setIndustry] = useState(db.settings.industry || '');
   const [shopPhone, setShopPhone] = useState(db.settings.shopPhone);
   const [minMargin, setMinMargin] = useState(String(db.settings.minProfitMarginPct));
   const [autoLockMin, setAutoLockMin] = useState(String(db.settings.autoLockMinutes));
   const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
   const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
+
+  useEffect(() => {
+    setShopName(db.settings.shopName);
+    setIndustry(db.settings.industry || '');
+    setShopPhone(db.settings.shopPhone);
+    setMinMargin(String(db.settings.minProfitMarginPct));
+    setAutoLockMin(String(db.settings.autoLockMinutes));
+    setWebhookUrl(db.settings.googleSheetsWebhookUrl);
+    setGithubRepo(db.settings.githubRepo);
+  }, [db.settings]);
 
   // Change PIN form
   const [oldPin, setOldPin] = useState('');
@@ -90,6 +109,7 @@ export const SettingsTab: React.FC = () => {
     e.preventDefault();
     await updateSettings({
       shopName: shopName.trim() || 'ERPi',
+      industry: industry.trim(),
       shopPhone: shopPhone.trim(),
       minProfitMarginPct: Math.max(0, Number(minMargin) || 15),
       autoLockMinutes: Math.max(1, Number(autoLockMin) || 5),
@@ -212,6 +232,16 @@ export const SettingsTab: React.FC = () => {
                   type="text"
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ngành hàng / Lĩnh vực</label>
+                <input
+                  type="text"
+                  value={industry}
+                  onChange={(e) => setIndustry(e.target.value)}
+                  placeholder="Điện tử, gia dụng, bán lẻ..."
                   className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
                 />
               </div>
@@ -375,8 +405,10 @@ export const SettingsTab: React.FC = () => {
                     Trạng thái DB:{' '}
                     <strong className={isDemoMode ? 'text-amber-600' : 'text-[#16A34A]'}>
                       {isDemoMode
-                        ? 'Chế độ Kiểm thử (LocalStorage Mock)'
-                        : `Firebase Realtime (${user?.email})`}
+                        ? 'Chế độ Demo (Sandbox cục bộ)'
+                        : user
+                          ? `Firebase Realtime (${user.email})`
+                          : 'Dữ liệu thực (Lưu cục bộ)'}
                     </strong>
                   </span>
                 </div>
@@ -388,6 +420,60 @@ export const SettingsTab: React.FC = () => {
                   >
                     {user ? 'Đăng xuất' : 'Đăng nhập Google'}
                   </button>
+                )}
+              </div>
+            </div>
+
+            {/* User Guide & Demo Mode Controls */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div>
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <FlaskConical className="w-4 h-4 text-amber-500" />
+                  Hướng dẫn sử dụng & Dữ liệu mẫu (Demo)
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Xem lại hướng dẫn 3 bước hoặc chuyển sang Chế độ Demo để thử nghiệm tính năng mà không ảnh hưởng dữ liệu thật.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {onOpenGuide && (
+                  <button
+                    type="button"
+                    onClick={onOpenGuide}
+                    className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Xem hướng dẫn sử dụng
+                  </button>
+                )}
+                {!isDemoMode ? (
+                  <button
+                    type="button"
+                    onClick={enterDemoMode}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    Bật Chế độ Demo
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={resetDemoData}
+                      className="px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Đặt lại dữ liệu mẫu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exitDemoMode}
+                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Thoát Demo & Quay về dữ liệu thật
+                    </button>
+                  </>
                 )}
               </div>
             </div>

@@ -11,10 +11,15 @@ import {
   CheckCircle2,
   AlertCircle,
   Info,
+  FlaskConical,
+  RotateCcw,
+  LogOut,
+  BookOpen,
 } from 'lucide-react';
 import { useErpi } from './context/ErpiContext';
 import { TabId } from './types/erpi';
 import { LockScreen } from './components/LockScreen';
+import { UserGuideModal } from './components/UserGuideModal';
 import { DashboardTab } from './tabs/DashboardTab';
 import { InventoryTab } from './tabs/InventoryTab';
 import { AssemblyTab } from './tabs/AssemblyTab';
@@ -31,9 +36,24 @@ const NAV_ITEMS: { id: TabId; label: string; shortLabel: string; icon: React.Com
 ];
 
 export const App: React.FC = () => {
-  const { db, isUnlocked, authLoading, isDemoMode, lockApp, toast, showToast } = useErpi();
+  const {
+    db,
+    isUnlocked,
+    authLoading,
+    isDemoMode,
+    isFirebaseReady,
+    user,
+    enterDemoMode,
+    exitDemoMode,
+    resetDemoData,
+    lockApp,
+    toast,
+    showToast,
+  } = useErpi();
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [quickInboundProdId, setQuickInboundProdId] = useState<string | null>(null);
+  const [autoOpenInbound, setAutoOpenInbound] = useState<boolean>(false);
+  const [showUserGuide, setShowUserGuide] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
 
   // Initialize Capacitor OTA Updater (Android APK)
@@ -128,12 +148,35 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="p-3 border-t border-[#E2E8F0] space-y-2">
-          <div className="px-3 py-2 rounded-xl bg-slate-50 border border-[#E2E8F0] text-[11px] flex items-center justify-between">
-            <span className="text-slate-500">Dữ liệu:</span>
-            <span className={`font-bold ${isDemoMode ? 'text-amber-600' : 'text-[#16A34A]'}`}>
-              {isDemoMode ? 'Mock Demo' : 'Firebase Live'}
-            </span>
+          <div className="px-3 py-2 rounded-xl bg-slate-50 border border-[#E2E8F0] text-[11px] space-y-0.5">
+            <div className="font-bold text-[#0F172A] truncate">{db.settings.shopName}</div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Trạng thái:</span>
+              <span
+                className={`font-bold ${
+                  isDemoMode
+                    ? 'text-amber-600'
+                    : isFirebaseReady && user
+                      ? 'text-[#16A34A]'
+                      : 'text-[#0284C7]'
+                }`}
+              >
+                {isDemoMode
+                  ? 'Chế độ Demo'
+                  : isFirebaseReady && user
+                    ? 'Dữ liệu thực • Đã đồng bộ'
+                    : 'Dữ liệu thực (Cục bộ)'}
+              </span>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowUserGuide(true)}
+            className="w-full py-2 px-3.5 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition"
+          >
+            <BookOpen className="w-4 h-4 text-[#0284C7]" />
+            Hướng dẫn sử dụng
+          </button>
           <button
             type="button"
             onClick={lockApp}
@@ -166,10 +209,18 @@ export const App: React.FC = () => {
             <div className="flex items-center gap-2">
               <span
                 className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                  isDemoMode ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-[#16A34A]'
+                  isDemoMode
+                    ? 'bg-amber-50 text-amber-700'
+                    : isFirebaseReady && user
+                      ? 'bg-emerald-50 text-[#16A34A]'
+                      : 'bg-sky-50 text-[#0284C7]'
                 }`}
               >
-                {isDemoMode ? 'Chế độ Kiểm thử (Mock)' : 'Đồng bộ Real-time'}
+                {isDemoMode
+                  ? 'Chế độ Demo'
+                  : isFirebaseReady && user
+                    ? 'Dữ liệu thực • Đã đồng bộ'
+                    : 'Dữ liệu thực (Cục bộ)'}
               </span>
               <button
                 type="button"
@@ -183,6 +234,36 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {/* DEMO MODE BANNER */}
+        {isDemoMode && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-900 font-medium">
+              <FlaskConical className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Đang xem <strong>Dữ liệu mẫu (Demo)</strong> — Mọi thao tác thử nghiệm sẽ không ảnh hưởng đến dữ liệu thật của bạn
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={resetDemoData}
+                className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-800 font-semibold inline-flex items-center gap-1 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Đặt lại dữ liệu mẫu
+              </button>
+              <button
+                type="button"
+                onClick={exitDemoMode}
+                className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold inline-flex items-center gap-1 transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Thoát Demo & Quay về dữ liệu thật
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* TAB VIEWPORT */}
         <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && (
@@ -191,17 +272,25 @@ export const App: React.FC = () => {
                 setQuickInboundProdId(prodId);
                 setActiveTab('inventory');
               }}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenInventoryCreate={() => {
+                setAutoOpenInbound(true);
+                setActiveTab('inventory');
+              }}
+              onOpenGuide={() => setShowUserGuide(true)}
             />
           )}
           {activeTab === 'inventory' && (
             <InventoryTab
               preselectedProductId={quickInboundProdId}
               onClearPreselect={() => setQuickInboundProdId(null)}
+              autoOpenInbound={autoOpenInbound}
+              onClearAutoOpen={() => setAutoOpenInbound(false)}
             />
           )}
           {activeTab === 'assembly' && <AssemblyTab />}
           {activeTab === 'orders' && <OrdersTab />}
-          {activeTab === 'settings' && <SettingsTab />}
+          {activeTab === 'settings' && <SettingsTab onOpenGuide={() => setShowUserGuide(true)} />}
         </main>
       </div>
 
@@ -227,6 +316,15 @@ export const App: React.FC = () => {
           })}
         </div>
       </nav>
+
+      {/* USER GUIDE MODAL */}
+      <UserGuideModal
+        open={showUserGuide}
+        onClose={() => setShowUserGuide(false)}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        isDemoMode={isDemoMode}
+        onEnterDemo={enterDemoMode}
+      />
 
       {/* TOAST NOTIFICATION */}
       {toast && (

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyRound, Delete, LogIn, Database, AlertCircle } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
-import { DEFAULT_DEMO_PIN } from '../data/mockData';
+import { DEFAULT_DEMO_PIN } from '../data/demoPreset';
 
 export const LockScreen: React.FC = () => {
   const { isFirebaseReady, user, isDemoMode, loginGoogle, enterDemoMode, unlockApp, db } = useErpi();
@@ -167,13 +167,11 @@ export const LockScreen: React.FC = () => {
               {busy ? 'Đang xác thực...' : 'Mở khóa hệ thống'}
             </button>
 
-            {isDemoMode && (
-              <div className="text-center text-xs text-slate-500 bg-sky-50 border border-sky-100 rounded-xl p-2.5">
-                Chế độ kiểm thử: Mã PIN mặc định là{' '}
-                <span className="font-bold text-[#0284C7] tracking-wider">{DEFAULT_DEMO_PIN}</span>.
-                Tự khóa lại sau {db.settings.autoLockMinutes} phút không thao tác.
-              </div>
-            )}
+            <div className="text-center text-xs text-slate-500 bg-sky-50 border border-sky-100 rounded-xl p-2.5">
+              {isDemoMode ? 'Chế độ Demo: ' : ''}Mã PIN mặc định ban đầu là{' '}
+              <span className="font-bold text-[#0284C7] tracking-wider">{DEFAULT_DEMO_PIN}</span>.
+              Tự khóa lại sau {db.settings.autoLockMinutes} phút không thao tác.
+            </div>
           </form>
         )}
       </div>
