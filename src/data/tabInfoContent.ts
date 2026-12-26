@@ -138,30 +138,30 @@ export const TAB_INFO_MAP: Record<TabId, TabInfoSpecification> = {
     tabId: 'settings',
     tabTitle: 'Cài đặt hệ thống',
     overview:
-      'Quản lý thông tin cửa hàng, đồng bộ Google Sheets 2 chiều, bảo mật 2 lớp, sao lưu dữ liệu và trung tâm khôi phục.',
+      'Quản lý tập trung qua 5 phân mục rõ ràng: Cấu hình & Bảo mật, Dữ liệu & Đồng bộ, Thư viện & NCC, Thuế S1-HKD và Audit Logs.',
     features: [
       {
-        name: 'Thông tin Cửa hàng / Xưởng & OTA',
+        name: '1. Cấu hình & Bảo mật',
         detail:
-          'Thiết lập tên cửa hàng, ngành hàng, số điện thoại hỗ trợ và kiểm tra cập nhật trực tuyến (OTA) cho phiên bản Android APK.',
+          'Thiết lập thông tin cửa hàng/xưởng, kiểm tra cập nhật Android OTA, kết nối tài khoản đám mây Lớp 1 (Google/Email) tại /erpi_private/<uid>, bật mở khóa vân tay (Android/WebAuthn) và 3 chế độ mật mã Lớp 2 (PIN 4 số, Mật mã đánh lừa 4–9 số, hoặc Mật khẩu hỗn hợp) băm SHA-256 + Salt.',
       },
       {
-        name: 'Đồng bộ 2 chiều Google Sheets & Xuất Excel',
+        name: '2. Dữ liệu & Đồng bộ',
         detail:
-          'Sao chép mã Google Apps Script cài vào Google Trang tính, bật nút Đồng bộ 2 chiều để tự động đẩy/kéo thay đổi giữa ERPi và Google Sheets mỗi 10 giây, hoặc xuất toàn bộ 4 bảng ra tệp Excel (.xlsx).',
+          'Trung tâm đồng bộ 2 chiều Google Sheets, xuất Excel tổng hợp (.xlsx), đồng bộ bảng giá sang NTT Store, sao lưu/khôi phục tệp JSON duy nhất, quản lý Lớp 3 Snapshots theo phiên mở (7 ngày) và Lớp 4 Thùng rác dữ liệu mềm (30 ngày).',
       },
       {
-        name: 'Bảo mật 2 Lớp & Vân tay',
+        name: '3. Thư viện & NCC & 4. Thuế S1-HKD',
         detail:
-          'Kết nối tài khoản đám mây Lớp 1 (Google/Email) đồng bộ tại /erpi_private/<uid>, bật mở khóa vân tay (Android/WebAuthn) và chọn 3 chế độ mật mã Lớp 2 (PIN 4 số, Mật mã đánh lừa 4–9 số, hoặc Mật khẩu hỗn hợp) băm SHA-256 + Salt.',
+          'Quản lý danh mục ngành hàng/nhà cung cấp chuẩn hóa và xuất Sổ chi tiết doanh thu Mẫu S1-HKD (.xlsx / .csv) tách bạch tiền hàng chịu thuế và phí ship thu hộ.',
       },
       {
-        name: 'Sao lưu JSON, Snapshots (Lớp 3) & Thùng rác (Lớp 4)',
+        name: '5. Audit Logs (Nhật ký thao tác)',
         detail:
-          'Xuất/khôi phục tệp JSON, tự động chụp nhanh hằng ngày (Snapshots) có bản dự phòng PRE_RESTORE và khôi phục bản ghi đã xóa trong vòng 30 ngày tại Thùng rác mềm.',
+          'Ghi nhận lịch sử thay đổi tồn kho, lắp ráp, đơn hàng và các sự kiện khôi phục dữ liệu để đối soát minh bạch.',
       },
     ],
     workflowTip:
-      'Nên đăng nhập tài khoản đám mây Lớp 1 và bật Đồng bộ 2 chiều Google Sheets để luôn có bản sao dữ liệu song song giữa điện thoại và máy tính.',
+      'Nên đăng nhập tài khoản đám mây Lớp 1 ở mục Cấu hình & Bảo mật và bật Đồng bộ 2 chiều Google Sheets ở mục Dữ liệu & Đồng bộ để luôn có bản sao song song giữa điện thoại và máy tính.',
   },
 };

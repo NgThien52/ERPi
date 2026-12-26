@@ -74,7 +74,7 @@ export const SettingsTab: React.FC = () => {
     showToast,
   } = useErpi();
 
-  const [section, setSection] = useState<'general' | 'catalog' | 'reports' | 'logs'>('general');
+  const [section, setSection] = useState<'general' | 'data_sync' | 'catalog' | 'reports' | 'logs'>('general');
 
   // General settings form
   const [shopName, setShopName] = useState(db.settings.shopName);
@@ -253,6 +253,16 @@ export const SettingsTab: React.FC = () => {
         </button>
         <button
           type="button"
+          onClick={() => setSection('data_sync')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            section === 'data_sync' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Database className="w-4 h-4" />
+          Dữ liệu &amp; Đồng bộ
+        </button>
+        <button
+          type="button"
           onClick={() => setSection('catalog')}
           className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
             section === 'catalog' ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-50'
@@ -269,7 +279,7 @@ export const SettingsTab: React.FC = () => {
           }`}
         >
           <FileSpreadsheet className="w-4 h-4" />
-          Thuế S1-HKD & Backup
+          Thuế S1-HKD
         </button>
         <button
           type="button"
@@ -335,100 +345,15 @@ export const SettingsTab: React.FC = () => {
               </div>
             </div>
 
-            {/* Khối 2: Tích hợp Google Sheets & Cập nhật ứng dụng (OTA) */}
-            <div className="pt-4 border-t border-slate-200 space-y-3.5">
+            {/* Khối 2: Cập nhật ứng dụng Android (OTA) */}
+            <div className="pt-4 border-t border-slate-200 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-[#0F172A]">
-                  2. Tích hợp Google Sheets &amp; Cập nhật ứng dụng (OTA)
+                  2. Cập nhật ứng dụng Android (OTA)
                 </h3>
                 <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0284C7]">
                   v{pkg.version}
                 </span>
-              </div>
-
-              <div className="space-y-2.5">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Google Sheets Webhook URL (Google Apps Script)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={webhookUrl}
-                    onChange={(e) => setWebhookUrl(e.target.value)}
-                    placeholder="https://script.google.com/macros/s/.../exec"
-                    className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleTestWebhook}
-                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#0284C7]" />
-                    Thử gửi
-                  </button>
-                </div>
-
-                {lastSheetsSyncAt && (
-                  <div className="text-[11px] font-semibold text-[#0369A1]">
-                    Lần đồng bộ gần nhất • {lastSheetsSyncAt}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(appsScriptCode);
-                        showToast('Đã sao chép mã Google Apps Script vào bộ nhớ tạm!');
-                      } catch {
-                        showToast('Không thể sao chép tự động, hãy mở hướng dẫn để copy.', 'error');
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
-                    Sao chép mã Google Apps Script
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowScriptGuide((v) => !v)}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
-                  >
-                    {showScriptGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn 3 bước'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleTwoWaySync()}
-                    className={`px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-                      db.settings.googleSheetsTwoWaySync
-                        ? 'bg-[#0369A1] hover:bg-[#1E40AF]'
-                        : 'bg-[#1D4ED8] hover:bg-[#1E40AF]'
-                    }`}
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${db.settings.googleSheetsTwoWaySync ? 'animate-spin' : ''}`} />
-                    {db.settings.googleSheetsTwoWaySync
-                      ? 'Đang bật Đồng bộ 2 chiều (Bấm để tắt)'
-                      : 'Đồng bộ 2 chiều'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => exportFullErpiExcel(db)}
-                    className="px-3 py-1.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Xuất Excel (.xlsx)
-                  </button>
-                </div>
-
-                {showScriptGuide && (
-                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-slate-700 space-y-1">
-                    <div className="font-bold text-[#0284C7]">Cài đặt Google Sheets 2 chiều (3 bước):</div>
-                    <div>1. Mở Google Trang tính → <strong>Tiện ích mở rộng → Apps Script</strong>.</div>
-                    <div>2. Xóa mã cũ, dán mã vừa sao chép vào và bấm Lưu.</div>
-                    <div>3. Bấm <strong>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</strong> (quyền: <em>Bất kỳ ai</em>), rồi dán URL vào ô trên.</div>
-                  </div>
-                )}
               </div>
 
               <div>
@@ -648,10 +573,126 @@ export const SettingsTab: React.FC = () => {
                 </div>
               </form>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 2: DATA, SYNC & BACKUP CENTER */}
+      {section === 'data_sync' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          {/* Cột trái: Đồng bộ & Xuất dữ liệu */}
+          <div className="space-y-4">
+            {/* Google Sheets 2 chiều & Xuất Excel */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3.5">
+              <div>
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-[#0284C7]" />
+                  Đồng bộ 2 chiều Google Sheets &amp; Xuất Excel
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kết nối Google Apps Script để đồng bộ dữ liệu hai chiều tự động hoặc xuất toàn bộ 4 bảng ra tệp Excel (.xlsx).
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Google Sheets Webhook URL (Google Apps Script)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestWebhook}
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Thử gửi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ googleSheetsWebhookUrl: webhookUrl.trim() });
+                      showToast('Đã lưu cấu hình đồng bộ Google Sheets!');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold"
+                  >
+                    Lưu cấu hình đồng bộ
+                  </button>
+                </div>
+
+                {lastSheetsSyncAt && (
+                  <div className="text-[11px] font-semibold text-[#0369A1]">
+                    Lần đồng bộ gần nhất • {lastSheetsSyncAt}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(appsScriptCode);
+                        showToast('Đã sao chép mã Google Apps Script vào bộ nhớ tạm!');
+                      } catch {
+                        showToast('Không thể sao chép tự động, hãy mở hướng dẫn để copy.', 'error');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Sao chép mã Google Apps Script
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptGuide((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  >
+                    {showScriptGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn 3 bước'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleTwoWaySync()}
+                    className={`px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                      db.settings.googleSheetsTwoWaySync
+                        ? 'bg-[#0369A1] hover:bg-[#1E40AF]'
+                        : 'bg-[#1D4ED8] hover:bg-[#1E40AF]'
+                    }`}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${db.settings.googleSheetsTwoWaySync ? 'animate-spin' : ''}`} />
+                    {db.settings.googleSheetsTwoWaySync
+                      ? 'Đang bật Đồng bộ 2 chiều (Bấm để tắt)'
+                      : 'Đồng bộ 2 chiều'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportFullErpiExcel(db)}
+                    className="px-3 py-1.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Xuất Excel (.xlsx)
+                  </button>
+                </div>
+
+                {showScriptGuide && (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-slate-700 space-y-1">
+                    <div className="font-bold text-[#0284C7]">Cài đặt Google Sheets 2 chiều (3 bước):</div>
+                    <div>1. Mở Google Trang tính → <strong>Tiện ích mở rộng → Apps Script</strong>.</div>
+                    <div>2. Xóa mã cũ, dán mã vừa sao chép vào và bấm Lưu.</div>
+                    <div>3. Bấm <strong>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</strong> (quyền: <em>Bất kỳ ai</em>), rồi dán URL vào ô trên.</div>
+                  </div>
+                )}
+              </div>
+            </div>
 
             {/* NTT Store Sync & Firebase Status */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                     <Store className="w-4 h-4 text-[#0284C7]" />
@@ -666,7 +707,7 @@ export const SettingsTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={syncNttStore}
-                  className="px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                  className="px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Đồng bộ ngay
@@ -699,15 +740,15 @@ export const SettingsTab: React.FC = () => {
               </div>
             </div>
 
-            {/* Backup & Restore JSON */}
+            {/* Backup & Restore JSON (duy nhất) */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
               <div>
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                   <Database className="w-4 h-4 text-[#0284C7]" />
-                  Sao lưu &amp; Khôi phục Dữ liệu (JSON)
+                  Sao lưu &amp; Khôi phục Toàn bộ Dữ liệu (.JSON)
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Xuất toàn bộ dữ liệu cửa hàng, kho, BOM và đơn hàng ra tệp JSON (không bao gồm mật mã bảo mật) hoặc khôi phục lại từ tệp sao lưu.
+                  Tải xuống toàn bộ dữ liệu cửa hàng, kho, thành phẩm, đơn hàng, nhà cung cấp và Audit Logs dưới dạng tệp JSON (không bao gồm mật mã bảo mật) hoặc khôi phục lại từ tệp sao lưu.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -717,7 +758,7 @@ export const SettingsTab: React.FC = () => {
                   className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Xuất tệp sao lưu (.json)
+                  Tải Backup JSON
                 </button>
                 <button
                   type="button"
@@ -725,10 +766,24 @@ export const SettingsTab: React.FC = () => {
                   className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Khôi phục từ tệp (.json)
+                  Khôi phục JSON
                 </button>
+                {isDemoMode && (
+                  <button
+                    type="button"
+                    onClick={resetDemoData}
+                    className="px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Nạp lại Mock Data
+                  </button>
+                )}
               </div>
             </div>
+          </div>
+
+          {/* Cột phải: Bảo vệ & Khôi phục đa tầng */}
+          <div className="space-y-4">
             {/* Layer 3: Session Open Snapshots (7-day retention) */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -752,7 +807,7 @@ export const SettingsTab: React.FC = () => {
               {snapshots.length === 0 ? (
                 <p className="text-xs text-slate-400">Chưa có bản sao lưu nhanh nào.</p>
               ) : (
-                <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto text-xs">
+                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto text-xs">
                   {snapshots.slice(0, 15).map((s) => {
                     const sourceLabel =
                       s.triggerSource === 'APP_OPEN'
@@ -797,7 +852,7 @@ export const SettingsTab: React.FC = () => {
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                     <Trash2 className="w-4 h-4 text-[#DC2626]" />
-                    Lớp 4: Thùng rác mềm (Lưu 30 ngày) ({trashItems.length})
+                    Lớp 4: Thùng rác dữ liệu mềm (Lưu giữ 30 ngày) ({trashItems.length})
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Các lô vật tư, thành phẩm và đơn hàng đã xóa được giữ an toàn 30 ngày trước khi tự động dọn.
@@ -816,7 +871,7 @@ export const SettingsTab: React.FC = () => {
               {trashItems.length === 0 ? (
                 <p className="text-xs text-slate-400">Thùng rác đang trống.</p>
               ) : (
-                <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
+                <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto text-xs">
                   {trashItems.map((item) => (
                     <div
                       key={`${item.entityType}_${item.id}`}
@@ -837,7 +892,7 @@ export const SettingsTab: React.FC = () => {
                           onClick={() => void restoreFromTrash(item.entityType, item.id)}
                           className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#16A34A] font-semibold"
                         >
-                          Khôi phục
+                          Khôi phục ngay
                         </button>
                         <button
                           type="button"
@@ -1124,18 +1179,18 @@ export const SettingsTab: React.FC = () => {
         </div>
       )}
 
-      {/* SECTION 3: TAX REPORTS (S1-HKD) & BACKUP */}
+      {/* SECTION 3: TAX REPORTS (S1-HKD) */}
       {section === 'reports' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="max-w-2xl">
           <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
             <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
               <FileSpreadsheet className="w-5 h-5 text-[#16A34A]" />
-              Báo cáo Thuế Hộ Kinh Doanh (Mẫu S1-HKD)
+              Báo cáo Thuế Hộ / Cá Nhân Kinh Doanh (Mẫu S1-HKD)
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
               Xuất Sổ chi tiết doanh thu bán hàng hóa, dịch vụ theo chuẩn Mẫu S1-HKD. Tự động tách
               bạch <strong>Tiền hàng chịu thuế</strong> và <strong>Phí ship thu hộ</strong>, kèm giá
-              vốn & lợi nhuận ròng từng đơn.
+              vốn &amp; lợi nhuận ròng từng đơn.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-1">
               <button
@@ -1154,45 +1209,6 @@ export const SettingsTab: React.FC = () => {
                 <Download className="w-4 h-4" />
                 Xuất CSV (.csv)
               </button>
-            </div>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-            <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-              <Database className="w-5 h-5 text-[#0284C7]" />
-              Sao lưu & Khôi phục toàn bộ dữ liệu (.JSON)
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Tải xuống toàn bộ dữ liệu kho, thành phẩm, đơn hàng, nhà cung cấp và Audit Logs dưới
-              dạng file JSON để lưu trữ ngoại tuyến chống mất dữ liệu.
-            </p>
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => exportBackupJson(db)}
-                className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                Tải Backup JSON
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-2"
-              >
-                <Upload className="w-4 h-4" />
-                Khôi phục JSON
-              </button>
-              {isDemoMode && (
-                <button
-                  type="button"
-                  onClick={resetDemoData}
-                  className="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Nạp lại Mock Data
-                </button>
-              )}
             </div>
           </div>
         </div>
