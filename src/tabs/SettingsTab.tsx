@@ -393,7 +393,7 @@ export const SettingsTab: React.FC = () => {
           </form>
 
           <div className="space-y-4">
-            {/* Layer 1 + Layer 2 + Biometric Security Card */}
+            {/* Khóa Ứng Dụng & Sinh Trắc Học */}
             <div
               data-tour="settings-security"
               className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4"
@@ -401,37 +401,11 @@ export const SettingsTab: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                   <Lock className="w-4 h-4 text-[#0284C7]" />
-                  Bảo mật 2 Lớp & Đồng bộ Thiết bị
+                  Khóa Ứng Dụng &amp; Sinh Trắc Học
                 </h3>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-[#0284C7]">
                   SHA-256 + Salt
                 </span>
-              </div>
-
-              {/* Layer 1 Account Info */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="font-semibold text-[#0F172A] truncate">
-                    Lớp 1 (Đám mây):{' '}
-                    {user ? user.email || 'Đã xác thực' : 'Chưa đăng nhập Firebase'}
-                  </div>
-                  <div className="text-slate-500 font-mono text-[11px]">
-                    {user
-                      ? `UID: ${user.uid.slice(0, 10)}... • /erpi_private/${user.uid.slice(0, 8)}...`
-                      : isFirebaseReady
-                        ? 'Đăng nhập để đồng bộ máy tính & điện thoại'
-                        : 'Chế độ lưu trữ cục bộ'}
-                  </div>
-                </div>
-                {isFirebaseReady && (
-                  <button
-                    type="button"
-                    onClick={() => (user ? logoutGoogle() : loginGoogle().catch(() => {}))}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0284C7] shrink-0"
-                  >
-                    {user ? 'Đăng xuất tài khoản' : 'Đăng nhập Google'}
-                  </button>
-                )}
               </div>
 
               {/* Biometric Toggle & Auto-Lock */}
@@ -489,7 +463,7 @@ export const SettingsTab: React.FC = () => {
               >
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Chế độ mật mã Lớp 2
+                    Chế độ mật khẩu mở khóa
                   </label>
                   <select
                     value={selectedMode}
@@ -562,7 +536,7 @@ export const SettingsTab: React.FC = () => {
                     className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
-                    Lưu mật mã Lớp 2
+                    Lưu mật khẩu mới
                   </button>
                   {securityConfig.biometricEnabled && (
                     <button
@@ -586,6 +560,66 @@ export const SettingsTab: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {/* Cột trái: Đồng bộ & Xuất dữ liệu */}
           <div className="space-y-4">
+            {/* Tài khoản Đám mây & Đồng bộ Thiết bị (Firebase) */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#0284C7]" />
+                  Tài khoản Đám mây &amp; Đồng bộ Thiết bị (Firebase)
+                </h3>
+                {user ? (
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#16A34A]">
+                    Đã kết nối Đám mây
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    Đang lưu cục bộ trên thiết bị này
+                  </span>
+                )}
+              </div>
+
+              {user ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#0F172A] truncate">
+                      {user.email || 'Đã xác thực'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      UID: {user.uid.slice(0, 10)}... • /erpi_private/{user.uid.slice(0, 8)}...
+                    </div>
+                  </div>
+                  {isFirebaseReady && (
+                    <button
+                      type="button"
+                      onClick={() => logoutGoogle()}
+                      className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-red-50 hover:text-[#DC2626] text-xs font-semibold text-slate-700 shrink-0 transition"
+                    >
+                      Đăng xuất
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-500 flex-1 min-w-[200px]">
+                    Đăng nhập tài khoản Google hoặc thư điện tử để tự động đồng bộ dữ liệu giữa máy tính và điện thoại.
+                  </p>
+                  {isFirebaseReady ? (
+                    <button
+                      type="button"
+                      onClick={() => loginGoogle().catch(() => {})}
+                      className="px-3.5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold shrink-0 transition"
+                    >
+                      Đăng nhập Đồng bộ Đám mây
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold text-slate-400">
+                      Chưa cấu hình Firebase
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Google Sheets 2 chiều & Xuất Excel */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3.5">
               <div>
@@ -694,8 +728,8 @@ export const SettingsTab: React.FC = () => {
               </div>
             </div>
 
-            {/* NTT Store Sync & Firebase Status */}
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+            {/* NTT Store Sync */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
@@ -716,31 +750,6 @@ export const SettingsTab: React.FC = () => {
                   <RefreshCw className="w-3.5 h-3.5" />
                   Đồng bộ ngay
                 </button>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[#0284C7]" />
-                  <span>
-                    Trạng thái DB:{' '}
-                    <strong className={isDemoMode ? 'text-amber-600' : 'text-[#16A34A]'}>
-                      {isDemoMode
-                        ? 'Chế độ Demo (Sandbox cục bộ)'
-                        : user
-                          ? `Firebase Realtime (${user.email})`
-                          : 'Dữ liệu thực (Lưu cục bộ)'}
-                    </strong>
-                  </span>
-                </div>
-                {isFirebaseReady && (
-                  <button
-                    type="button"
-                    onClick={() => (user ? logoutGoogle() : loginGoogle().catch(() => {}))}
-                    className="text-[#0284C7] font-semibold hover:underline"
-                  >
-                    {user ? 'Đăng xuất' : 'Đăng nhập Google'}
-                  </button>
-                )}
               </div>
             </div>
 
@@ -794,7 +803,7 @@ export const SettingsTab: React.FC = () => {
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                     <History className="w-4 h-4 text-[#0284C7]" />
-                    Lớp 3: Bản sao lưu nhanh theo phiên mở (Snapshots)
+                    Bản sao lưu nhanh theo phiên mở (Snapshots)
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Tự động lưu đóng băng toàn bộ dữ liệu mỗi lần mở ứng dụng (nếu có thay đổi) và tự động dọn dẹp sau 7 ngày.
@@ -856,7 +865,7 @@ export const SettingsTab: React.FC = () => {
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                     <Trash2 className="w-4 h-4 text-[#DC2626]" />
-                    Lớp 4: Thùng rác dữ liệu mềm (Lưu giữ 30 ngày) ({trashItems.length})
+                    Thùng rác dữ liệu mềm (Lưu giữ 30 ngày) ({trashItems.length})
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Các lô vật tư, thành phẩm và đơn hàng đã xóa được giữ an toàn 30 ngày trước khi tự động dọn.

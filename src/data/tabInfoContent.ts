@@ -138,30 +138,30 @@ export const TAB_INFO_MAP: Record<TabId, TabInfoSpecification> = {
     tabId: 'settings',
     tabTitle: 'Cài đặt hệ thống',
     overview:
-      'Quản lý tập trung qua 5 phân mục rõ ràng: Cấu hình & Bảo mật, Dữ liệu & Đồng bộ, Thư viện & NCC, Thuế S1-HKD và Audit Logs.',
+      'Quản lý tập trung qua 5 phân mục rõ ràng (Cấu hình & Bảo mật, Dữ liệu & Đồng bộ, Thư viện & NCC, Thuế S1-HKD, Audit Logs) cùng kiến trúc bảo vệ dữ liệu 5 tầng vận hành ngầm.',
     features: [
       {
-        name: '1. Cấu hình & Bảo mật',
+        name: '1. Cấu hình & Bảo mật (Khóa Ứng Dụng & Sinh Trắc Học)',
         detail:
-          'Thiết lập thông tin cửa hàng/xưởng, kiểm tra cập nhật Android OTA, kết nối tài khoản đám mây Lớp 1 (Google/Email) tại /erpi_private/<uid>, bật mở khóa vân tay (Android/WebAuthn) và 3 chế độ mật mã Lớp 2 (PIN 4 số, Mật mã đánh lừa 4–9 số, hoặc Mật khẩu hỗn hợp) băm SHA-256 + Salt.',
+          'Thiết lập thông tin cửa hàng/xưởng, kiểm tra cập nhật Android OTA, bật mở khóa vân tay (Android/WebAuthn), tự động khóa màn hình và chọn 3 chế độ mật khẩu mở khóa (PIN 4 số, Mật mã đánh lừa 4–9 số, hoặc Mật khẩu hỗn hợp) băm SHA-256 + Salt.',
       },
       {
         name: '2. Dữ liệu & Đồng bộ',
         detail:
-          'Trung tâm đồng bộ 2 chiều Google Sheets, xuất Excel tổng hợp (.xlsx), đồng bộ bảng giá sang NTT Store, sao lưu/khôi phục tệp JSON duy nhất, quản lý Lớp 3 Snapshots theo phiên mở (7 ngày) và Lớp 4 Thùng rác dữ liệu mềm (30 ngày).',
+          'Quản lý Tài khoản Đám mây (Firebase), đồng bộ 2 chiều Google Sheets, xuất Excel tổng hợp (.xlsx), đồng bộ bảng giá sang NTT Store, sao lưu/khôi phục tệp JSON, Snapshots theo phiên mở (7 ngày) và Thùng rác dữ liệu mềm (30 ngày).',
       },
       {
-        name: '3. Thư viện & NCC & 4. Thuế S1-HKD',
+        name: 'Kiến trúc Bảo vệ Dữ liệu 5 Tầng (Vận hành toàn hệ thống)',
         detail:
-          'Quản lý danh mục ngành hàng/nhà cung cấp chuẩn hóa và xuất Sổ chi tiết doanh thu Mẫu S1-HKD (.xlsx / .csv) tách bạch tiền hàng chịu thuế và phí ship thu hộ.',
+          '• Tầng 1 — Lưu đệm ngoại tuyến bền vững (IndexedDB): Giữ toàn bộ thao tác an toàn trên thiết bị khi mất mạng và tự động đẩy bù khi có mạng trở lại.\n• Tầng 2 — Đồng bộ đám mây theo tài khoản (Firebase): Neo dữ liệu vào tài khoản cá nhân để thông suốt giữa nhiều thiết bị.\n• Tầng 3 — Phản chiếu hai chiều sang bảng tính (Google Sheets): Duy trì một bản sổ sách độc lập theo thời gian thực.\n• Tầng 4 — Bản sao lưu nhanh theo phiên mở (Snapshots): Tự động đóng băng trạng thái hệ thống mỗi khi mở ứng dụng (lưu giữ 7 ngày) kèm nút lưu thủ công.\n• Tầng 5 — Thùng rác mềm 30 ngày & Tệp sao lưu ngoại tuyến (.JSON): Khôi phục từng bản ghi lỡ xóa trong 30 ngày và hỗ trợ xuất tệp rời cất giữ lâu dài.',
       },
       {
-        name: '5. Audit Logs (Nhật ký thao tác)',
+        name: '3. Thư viện & NCC, 4. Thuế S1-HKD & 5. Audit Logs',
         detail:
-          'Lưu tối đa 2.000 thao tác gần nhất (tự động xóa bản cũ nhất khi vượt ngưỡng), ghi nhận lịch sử thay đổi tồn kho, lắp ráp, đơn hàng, bảo mật và khôi phục dữ liệu kèm tìm kiếm & lọc theo phân hệ.',
+          'Quản lý danh mục/nhà cung cấp chuẩn hóa, xuất Sổ chi tiết doanh thu Mẫu S1-HKD (.xlsx / .csv) và tra cứu tối đa 2.000 thao tác gần nhất trong Audit Logs (tự động xóa bản cũ nhất khi vượt ngưỡng).',
       },
     ],
     workflowTip:
-      'Nên đăng nhập tài khoản đám mây Lớp 1 ở mục Cấu hình & Bảo mật và bật Đồng bộ 2 chiều Google Sheets ở mục Dữ liệu & Đồng bộ để luôn có bản sao song song giữa điện thoại và máy tính.',
+      'Nên đăng nhập Tài khoản Đám mây (Firebase) và bật Đồng bộ 2 chiều Google Sheets trong mục Dữ liệu & Đồng bộ để luôn có bản sao dữ liệu song song giữa điện thoại và máy tính.',
   },
 };
