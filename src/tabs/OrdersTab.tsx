@@ -283,7 +283,7 @@ export const OrdersTab: React.FC = () => {
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               placeholder="VD: Nguyễn Văn Nam - 0912.345.678 - 25 Võ Văn Tần, Phường 6, Quận 3, TP.HCM"
-              className="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs focus:border-[#0284C7] outline-none resize-none"
+              className="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-sm lg:text-[15px] focus:border-[#0284C7] outline-none resize-none"
             />
           </div>
 
@@ -352,14 +352,14 @@ export const OrdersTab: React.FC = () => {
         {/* ITEM PICKER (MIX FINISHED GOODS & RETAIL MATERIALS) */}
         <div className="bg-slate-50 border border-[#E2E8F0] rounded-xl p-3.5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex bg-white border border-[#E2E8F0] rounded-lg p-0.5">
+            <div className="inline-flex flex-wrap bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-xs gap-1">
               <button
                 type="button"
                 onClick={() => {
                   setPickerType('finished_good');
                   setSelectedSourceId('');
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${
                   pickerType === 'finished_good'
                     ? 'bg-[#0284C7] text-white'
                     : 'text-slate-600 hover:bg-slate-50'
@@ -373,7 +373,7 @@ export const OrdersTab: React.FC = () => {
                   setPickerType('material_batch');
                   setSelectedSourceId('');
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${
                   pickerType === 'material_batch'
                     ? 'bg-[#0284C7] text-white'
                     : 'text-slate-600 hover:bg-slate-50'

@@ -188,7 +188,7 @@ export const AssemblyTab: React.FC = () => {
                 <Wrench className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-bold text-[#0F172A]">Lắp Ráp / Sản Xuất (Dynamic BOM)</h2>
+                <h2 className="font-bold text-[#0F172A] lg:text-[19px]">Lắp Ráp / Sản Xuất (Dynamic BOM)</h2>
                 <p className="text-xs text-slate-500">
                   Mã thành phẩm tự sinh:{' '}
                   <span className="font-mono font-bold text-[#0284C7]">{previewSerialCode}</span>
@@ -260,10 +260,10 @@ export const AssemblyTab: React.FC = () => {
           {/* Dynamic Components List (FIFO Batches Only) */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <span className="text-xs lg:text-[14px] font-bold text-slate-700 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
                 Định mức linh kiện cho 1 thành phẩm (Ưu tiên FIFO)
-              </label>
+              </span>
               <button
                 type="button"
                 onClick={addRow}
@@ -345,7 +345,7 @@ export const AssemblyTab: React.FC = () => {
           {/* Flat Fee (Phụ phí vật tư tiêu hao & gia công) */}
           <div className="bg-slate-50 border border-[#E2E8F0] rounded-xl p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">
+              <span className="text-xs lg:text-[14px] font-bold text-slate-700">
                 Phụ phí vật tư tiêu hao & gia công / 1 bộ (Flat Fee)
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -458,9 +458,9 @@ export const AssemblyTab: React.FC = () => {
 
         {/* RIGHT: RECENT FINISHED GOODS */}
         <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3 h-fit">
-          <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">
+          <h2 className="font-bold text-[#0F172A] lg:text-[19px]">
             Lịch sử xuất xưởng & Tem QR
-          </h3>
+          </h2>
           <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto pr-1">
             {db.finishedGoods.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-8">Chưa có lệnh lắp ráp nào.</p>
