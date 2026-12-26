@@ -38,7 +38,7 @@ export function exportBackupJson(data: ErpiDatabase) {
  */
 function buildS1HkdRows(orders: SalesOrder[]) {
   const validOrders = orders
-    .filter((o) => o.status !== 'cancelled')
+    .filter((o) => !o.deleted && o.status !== 'cancelled' && o.deliveryStatus !== 'RETURNED')
     .sort((a, b) => new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime());
 
   return validOrders.map((o, idx) => {

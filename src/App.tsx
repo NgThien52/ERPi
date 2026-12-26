@@ -16,6 +16,8 @@ import {
   LogOut,
   BookOpen,
   ShieldCheck,
+  Menu,
+  X,
 } from 'lucide-react';
 import { useErpi } from './context/ErpiContext';
 import { TabId } from './types/erpi';
@@ -60,6 +62,7 @@ export const App: React.FC = () => {
   const [quickInboundProdId, setQuickInboundProdId] = useState<string | null>(null);
   const [showUserGuide, setShowUserGuide] = useState<boolean>(false);
   const [showTabInfo, setShowTabInfo] = useState<boolean>(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
 
   // Initialize Capacitor OTA Updater (Android APK)
@@ -79,6 +82,18 @@ export const App: React.FC = () => {
     let removeListener: (() => void) | undefined;
 
     CapApp.addListener('backButton', () => {
+      if (mobileDrawerOpen) {
+        setMobileDrawerOpen(false);
+        return;
+      }
+      if (showTabInfo) {
+        setShowTabInfo(false);
+        return;
+      }
+      if (showUserGuide) {
+        setShowUserGuide(false);
+        return;
+      }
       if (activeTab !== 'dashboard') {
         setActiveTab('dashboard');
         return;
@@ -97,7 +112,7 @@ export const App: React.FC = () => {
     return () => {
       removeListener?.();
     };
-  }, [activeTab, showToast]);
+  }, [activeTab, mobileDrawerOpen, showTabInfo, showUserGuide, showToast]);
 
   if (authLoading) {
     return (
@@ -219,12 +234,128 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
+      {/* MOBILE SLIDE-OUT DRAWER (< 1024px) */}
+      {mobileDrawerOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileDrawerOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-white h-full border-r border-[#E2E8F0] flex flex-col z-10 safe-top safe-bottom shadow-xl">
+            <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="./logo.png"
+                  alt="ERPi"
+                  className="w-9 h-9 rounded-xl object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="font-extrabold text-base text-[#0F172A] leading-none">ERPi</div>
+                  <div className="text-xs text-slate-500 truncate mt-1">{db.settings.shopName}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(false)}
+                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100"
+                aria-label="Đóng danh mục"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileDrawerOpen(false);
+                    }}
+                    className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                      active
+                        ? 'bg-[#1D4ED8] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="p-3 border-t border-[#E2E8F0] space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  setShowUserGuide(true);
+                }}
+                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-[10px] border border-[#BFC9D6] bg-[#EDF1F6] text-[#1E293B] text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <BookOpen className="w-4 h-4 text-[#0369A1]" />
+                Hướng dẫn sử dụng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  if (isDemoMode) exitDemoMode();
+                  else enterDemoMode();
+                }}
+                className={`w-full min-h-[44px] py-2.5 px-3.5 rounded-[10px] text-sm font-semibold flex items-center justify-center gap-2 ${
+                  isDemoMode
+                    ? 'bg-[#B45309] text-[#F8FAFC]'
+                    : 'border border-[#BFC9D6] bg-[#EDF1F6] text-[#0369A1]'
+                }`}
+              >
+                {isDemoMode ? (
+                  <>
+                    <LogOut className="w-4 h-4" />
+                    Thoát Chế độ Demo
+                  </>
+                ) : (
+                  <>
+                    <FlaskConical className="w-4 h-4" />
+                    Bật Chế độ Demo
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  lockApp();
+                }}
+                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl border border-[#E2E8F0] text-slate-700 text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Lock className="w-4 h-4 text-[#0284C7]" />
+                Khóa màn hình ngay
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 lg:pl-[250px] flex flex-col min-w-0">
         {/* TOP HEADER (Mobile & Desktop) */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-[#E2E8F0] safe-top">
           <div className="px-4 sm:px-6 lg:px-7 h-14 lg:h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                className="lg:hidden min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-200/60"
+                aria-label="Mở danh mục điều hướng"
+              >
+                <Menu className="w-6 h-6" />
+              </button>
               <img
                 src="./logo.png"
                 alt="ERPi"

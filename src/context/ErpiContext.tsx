@@ -25,6 +25,7 @@ import {
 import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
 import { createDefaultSettings } from '../config/defaultSettings';
 import { AUDIT_LOG_POLICY, pruneExcessAuditLogs } from '../utils/auditLogger';
+import { sanitizeLegacyData } from '../utils/dataIntegrityGuard';
 import {
   initFirebaseLifecycle,
   isFirebaseConfigured,
@@ -260,7 +261,7 @@ function loadRealDb(uid?: string | null): ErpiDatabase {
           parsed.settings.githubRepo = 'NgThien52/ERPi';
           localStorage.setItem(key, JSON.stringify(parsed));
         }
-        return parsed;
+        return sanitizeLegacyData(parsed).db;
       }
     }
   } catch {
@@ -2331,11 +2332,12 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...incoming.settings,
       pinHash: incoming.settings?.pinHash || db.settings.pinHash,
     };
-    await persistDb({
+    const sanitized = sanitizeLegacyData({
       ...incoming,
       settings: mergedSettings,
       logs: [log, ...(incoming.logs || [])].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
-    });
+    }).db;
+    await persistDb(sanitized);
     showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu!');
   };
 
