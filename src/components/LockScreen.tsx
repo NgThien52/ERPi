@@ -41,6 +41,7 @@ export const LockScreen: React.FC = () => {
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState('');
+  const [shakeError, setShakeError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -86,6 +87,8 @@ export const LockScreen: React.FC = () => {
     if (!ok) {
       setError('Mật mã không chính xác. Vui lòng thử lại.');
       setPasscode('');
+      setShakeError(true);
+      window.setTimeout(() => setShakeError(false), 320);
       setNowMs(Date.now());
     }
   };
@@ -130,7 +133,7 @@ export const LockScreen: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 safe-top safe-bottom">
-      <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-sm p-6 sm:p-8">
+      <div className={`w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-sm p-6 sm:p-8 erpi-modal-panel ${shakeError ? 'erpi-shake-error' : ''}`}>
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="./logo.png"

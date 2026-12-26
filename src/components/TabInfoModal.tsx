@@ -28,13 +28,13 @@ export const TabInfoModal: React.FC<TabInfoModalProps> = ({ open, tabId, onClose
 
   return (
     <div
-      className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 erpi-modal-backdrop"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-[#BFC9D6] bg-[#EDF1F6] p-6 shadow-2xl space-y-4"
+        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-[#BFC9D6] bg-[#EDF1F6] p-6 shadow-2xl space-y-4 erpi-modal-panel"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#CED6E2] pb-3.5">

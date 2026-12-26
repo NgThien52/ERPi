@@ -1,0 +1,127 @@
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-tactile: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 100ms;
+  --dur-tab: 180ms;
+  --dur-modal: 210ms;
+  --dur-exit: 150ms;
+}
+
+@keyframes erpiPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erpiBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes erpiModalPanelEnter {
+  from {
+    opacity: 0;
+    transform: scale3d(0.96, 0.96, 1) translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erpiModalPanelExit {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(0.97, 0.97, 1);
+  }
+}
+
+@keyframes erpiDrawerGlide {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erpiShakeError {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  40% {
+    transform: translate3d(5px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.erpi-page-enter {
+  animation: erpiPageEnter var(--dur-tab) var(--ease-smooth) both;
+  will-change: transform, opacity;
+}
+
+.erpi-modal-backdrop {
+  animation: erpiBackdropFade var(--dur-tab) ease-out both;
+}
+
+.erpi-modal-panel {
+  animation: erpiModalPanelEnter var(--dur-modal) var(--ease-smooth) both;
+  will-change: transform, opacity;
+}
+
+.erpi-modal-exit {
+  animation: erpiModalPanelExit var(--dur-exit) var(--ease-exit) forwards;
+}
+
+.erpi-drawer-enter {
+  animation: erpiDrawerGlide 220ms var(--ease-smooth) both;
+  will-change: transform;
+}
+
+.erpi-shake-error {
+  animation: erpiShakeError 280ms var(--ease-tactile) both;
+}
+
+/* Global tactile button press feedback (GPU transform only) */
+.erpi-btn,
+button:not(:disabled) {
+  transition: transform var(--dur-fast) var(--ease-tactile), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.erpi-btn:active:not(:disabled),
+button:active:not(:disabled) {
+  transform: scale3d(0.975, 0.975, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

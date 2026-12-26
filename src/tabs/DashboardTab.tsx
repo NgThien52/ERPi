@@ -23,6 +23,7 @@ import {
   Tooltip,
 } from 'recharts';
 import { useErpi } from '../context/ErpiContext';
+import { useAnimatedNumber } from '../utils/motionEngine';
 import { formatDateTimeVN, formatNumber, formatVND } from '../utils/format';
 import { exportFullErpiExcel } from '../utils/excelExporter';
 import {
@@ -73,6 +74,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
   }, []);
 
   const summary = useMemo(() => computeDashboardSummary(db), [db]);
+  const animRevenue = useAnimatedNumber(summary.kpi.totalRevenue, 350);
+  const animNetProfit = useAnimatedNumber(summary.kpi.netProfit, 350);
+  const animCapital = useAnimatedNumber(summary.kpi.totalInventoryCapital, 350);
+  const animAvgOrder = useAnimatedNumber(summary.kpi.avgOrderValue, 350);
   const { buckets: chartData, hasOrders } = useMemo(
     () => computeChartSeries(db, chartRange),
     [db, chartRange]
@@ -156,7 +161,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
             </div>
           </div>
           <div className="mt-3 text-2xl lg:text-[30px] lg:leading-tight font-extrabold text-[#0F172A]">
-            {formatVND(summary.kpi.totalRevenue)}
+            {formatVND(animRevenue)}
           </div>
           <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Tiền hàng thuần từ{' '}
@@ -185,7 +190,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
               summary.kpi.netProfit >= 0 ? 'text-[#0369A1]' : 'text-[#DC2626]'
             }`}
           >
-            {formatVND(summary.kpi.netProfit)}
+            {formatVND(animNetProfit)}
           </div>
           <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Lãi gộp {formatVND(summary.kpi.grossProfit)} − Tiêu hao{' '}
@@ -204,7 +209,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
             </div>
           </div>
           <div className="mt-3 text-2xl lg:text-[30px] lg:leading-tight font-extrabold text-[#0F172A]">
-            {formatVND(summary.kpi.totalInventoryCapital)}
+            {formatVND(animCapital)}
           </div>
           <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Vật tư: {formatVND(summary.kpi.rawMaterialCapital)} • Thành phẩm:{' '}
@@ -242,7 +247,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
           <div className="mt-1 text-xs lg:text-[14px] text-slate-500">
             Giá trị ĐH trung bình:{' '}
             <span className="font-semibold text-slate-700">
-              {formatVND(summary.kpi.avgOrderValue)}/đơn
+              {formatVND(animAvgOrder)}/đơn
             </span>
           </div>
         </div>

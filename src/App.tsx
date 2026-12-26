@@ -238,10 +238,10 @@ export const App: React.FC = () => {
       {mobileDrawerOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs erpi-modal-backdrop"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] bg-white h-full border-r border-[#E2E8F0] flex flex-col z-10 safe-top safe-bottom shadow-xl">
+          <aside className="relative w-72 max-w-[85vw] bg-white h-full border-r border-[#E2E8F0] flex flex-col z-10 safe-top safe-bottom shadow-xl erpi-drawer-enter">
             <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
@@ -429,24 +429,26 @@ export const App: React.FC = () => {
 
         {/* TAB VIEWPORT */}
         <main className="flex-1 p-4 sm:p-6 lg:px-7 lg:py-6 pb-24 lg:pb-8 w-full max-w-none">
-          {activeTab === 'dashboard' && (
-            <DashboardTab
-              onQuickInbound={(prodId) => {
-                setQuickInboundProdId(prodId);
-                setActiveTab('inventory');
-              }}
-            />
-          )}
-          {activeTab === 'inventory' && (
-            <InventoryTab
-              preselectedProductId={quickInboundProdId}
-              onClearPreselect={() => setQuickInboundProdId(null)}
-            />
-          )}
-          {activeTab === 'assembly' && <AssemblyTab />}
-          {activeTab === 'orders' && <OrdersTab />}
-          {activeTab === 'warranty_finance' && <WarrantyFinanceTab />}
-          {activeTab === 'settings' && <SettingsTab />}
+          <div key={activeTab} className="erpi-page-enter">
+            {activeTab === 'dashboard' && (
+              <DashboardTab
+                onQuickInbound={(prodId) => {
+                  setQuickInboundProdId(prodId);
+                  setActiveTab('inventory');
+                }}
+              />
+            )}
+            {activeTab === 'inventory' && (
+              <InventoryTab
+                preselectedProductId={quickInboundProdId}
+                onClearPreselect={() => setQuickInboundProdId(null)}
+              />
+            )}
+            {activeTab === 'assembly' && <AssemblyTab />}
+            {activeTab === 'orders' && <OrdersTab />}
+            {activeTab === 'warranty_finance' && <WarrantyFinanceTab />}
+            {activeTab === 'settings' && <SettingsTab />}
+          </div>
         </main>
       </div>
 
