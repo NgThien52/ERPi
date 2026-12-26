@@ -10,6 +10,7 @@ import {
   Search,
   Pencil,
   CheckCircle2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { CarrierType, OrderLineItem, SalesOrder } from '../types/erpi';
@@ -20,6 +21,7 @@ import {
   generateId,
   parseSmartPaste,
 } from '../utils/format';
+import { exportFullErpiExcel } from '../utils/excelExporter';
 import { PinAuditModal } from '../components/PinAuditModal';
 
 const CARRIERS: CarrierType[] = ['SPX', 'GHTK', 'ViettelPost', 'J&T', 'Grab/Ahamove', 'Trực tiếp'];
@@ -646,15 +648,25 @@ export const OrdersTab: React.FC = () => {
       <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
         <div className="p-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-[#0F172A]">Danh sách đơn hàng ({filteredOrders.length})</h3>
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="Tìm mã đơn, tên, 4 số cuối SĐT, mã vận đơn..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs outline-none focus:border-[#0284C7]"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => exportFullErpiExcel(db)}
+              className="px-3 py-1.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-[#059669]" />
+              Xuất Excel (.xlsx)
+            </button>
+            <div className="relative flex-1 sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Tìm mã đơn, tên, 4 số cuối SĐT, mã vận đơn..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs outline-none focus:border-[#0284C7]"
+              />
+            </div>
           </div>
         </div>
 

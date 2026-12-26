@@ -11,10 +11,12 @@ import {
   Trash2,
   QrCode,
   X,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { DeliveryIssue, FinishedGood, InventoryBatch } from '../types/erpi';
 import { formatDateVN, formatNumber, formatVND, generateBatchCode } from '../utils/format';
+import { exportFullErpiExcel } from '../utils/excelExporter';
 import { PinAuditModal } from '../components/PinAuditModal';
 import { WarrantyLabelModal } from '../components/WarrantyLabelModal';
 
@@ -249,17 +251,27 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
           </button>
         </div>
 
-        {subTab === 'materials' && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            data-tour="btn-import-stock"
-            onClick={() => setShowInboundModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition"
+            onClick={() => exportFullErpiExcel(db)}
+            className="px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1E293B] text-sm font-semibold flex items-center gap-1.5 shadow-xs transition"
           >
-            <Plus className="w-4 h-4" />
-            Nhập kho 1 chạm
+            <FileSpreadsheet className="w-4 h-4 text-[#059669]" />
+            Xuất Excel (.xlsx)
           </button>
-        )}
+          {subTab === 'materials' && (
+            <button
+              type="button"
+              data-tour="btn-import-stock"
+              onClick={() => setShowInboundModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              Nhập kho 1 chạm
+            </button>
+          )}
+        </div>
       </div>
 
       {/* SUB-TAB 1: MAIN MATERIALS */}

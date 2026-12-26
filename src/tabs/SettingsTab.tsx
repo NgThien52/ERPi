@@ -18,6 +18,7 @@ import {
   LogOut,
   Fingerprint,
   Lock,
+  Copy,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import {
@@ -31,6 +32,8 @@ import {
   exportS1HkdExcel,
   sendGoogleSheetsWebhook,
 } from '../services/exportService';
+import { exportFullErpiExcel } from '../utils/excelExporter';
+import appsScriptCode from '../../docs/GoogleAppsScript_Sync.gs?raw';
 import { checkAndApplyOtaUpdate } from '../services/otaUpdater';
 import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
 import { CarrierType, ErpiDatabase } from '../types/erpi';
@@ -67,6 +70,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     restoreBackupData,
     resetDemoData,
     syncNttStore,
+    lastSheetsSyncAt,
+    syncSheetsNow,
     showToast,
   } = useErpi();
 
@@ -96,6 +101,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const [qrShowHotline, setQrShowHotline] = useState(db.settings.qrShowHotline ?? true);
   const [qrShowWarranty, setQrShowWarranty] = useState(db.settings.qrShowWarranty ?? true);
   const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
+  const [twoWaySync, setTwoWaySync] = useState(Boolean(db.settings.googleSheetsTwoWaySync));
+  const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
 
   useEffect(() => {
@@ -112,6 +119,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     setQrShowHotline(db.settings.qrShowHotline ?? true);
     setQrShowWarranty(db.settings.qrShowWarranty ?? true);
     setWebhookUrl(db.settings.googleSheetsWebhookUrl);
+    setTwoWaySync(Boolean(db.settings.googleSheetsTwoWaySync));
     setGithubRepo(db.settings.githubRepo);
   }, [db.settings]);
 
@@ -163,6 +171,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
       qrShowHotline,
       qrShowWarranty,
       googleSheetsWebhookUrl: webhookUrl.trim(),
+      googleSheetsTwoWaySync: twoWaySync,
       githubRepo: githubRepo.trim(),
     });
   };
@@ -472,8 +481,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                 </span>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-slate-700">
                   Google Sheets Webhook URL (Google Apps Script)
                 </label>
                 <div className="flex gap-2">
@@ -493,6 +502,73 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                     Thử gửi
                   </button>
                 </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-slate-50/70 p-3 text-xs">
+                  <label className="inline-flex items-center gap-2 font-semibold text-[#0F172A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={twoWaySync}
+                      onChange={(e) => setTwoWaySync(e.target.checked)}
+                      className="rounded border-slate-300 text-[#0284C7]"
+                    />
+                    Bật đồng bộ 2 chiều thời gian thực
+                  </label>
+                  {lastSheetsSyncAt && (
+                    <span className="text-[11px] font-semibold text-[#16A34A]">
+                      Vừa đồng bộ xong • {lastSheetsSyncAt}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(appsScriptCode);
+                        showToast('Đã sao chép mã Google Apps Script vào bộ nhớ tạm!');
+                      } catch {
+                        showToast('Không thể sao chép tự động, hãy mở hướng dẫn để copy.', 'error');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Sao chép mã Google Apps Script
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptGuide((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  >
+                    {showScriptGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn 3 bước'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void syncSheetsNow()}
+                    className="px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Đồng bộ 2 chiều ngay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportFullErpiExcel(db)}
+                    className="px-3 py-1.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Xuất Excel (.xlsx)
+                  </button>
+                </div>
+
+                {showScriptGuide && (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-slate-700 space-y-1">
+                    <div className="font-bold text-[#0284C7]">Cài đặt Google Sheets 2 chiều (3 bước):</div>
+                    <div>1. Mở Google Trang tính → <strong>Tiện ích mở rộng → Apps Script</strong>.</div>
+                    <div>2. Xóa mã cũ, dán mã vừa sao chép vào và bấm Lưu.</div>
+                    <div>3. Bấm <strong>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</strong> (quyền: <em>Bất kỳ ai</em>), rồi dán URL vào ô trên.</div>
+                  </div>
+                )}
               </div>
 
               <div>

@@ -1,0 +1,185 @@
+import * as XLSX from 'xlsx';
+import { ErpiDatabase } from '../types/erpi';
+import { computeDashboardSummary } from './analyticsEngine';
+import { formatDateTimeVN } from './format';
+
+function autoFitColumns(rows: Record<string, unknown>[]): XLSX.ColInfo[] {
+  if (rows.length === 0) return [];
+  const keys = Object.keys(rows[0]);
+  return keys.map((key) => {
+    let maxLen = key.length;
+    for (const row of rows) {
+      const val = row[key];
+      const len = val === null || val === undefined ? 0 : String(val).length;
+      if (len > maxLen) maxLen = len;
+    }
+    return { wch: Math.min(48, Math.max(12, maxLen + 3)) };
+  });
+}
+
+/**
+ * Xuất báo cáo Excel (.xlsx) 4 trang tính:
+ * 1. Tong_Quan_Tai_Chinh
+ * 2. Kho_Vat_Tu
+ * 3. Lap_Rap_BOM
+ * 4. Don_Hang
+ */
+export function exportFullErpiExcel(db: ErpiDatabase): void {
+  const summary = computeDashboardSummary(db);
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 1: Tong_Quan_Tai_Chinh
+  const overviewRows = [
+    {
+      'Chỉ số tài chính': 'Doanh thu thực nhận (VNĐ)',
+      'Giá trị': summary.kpi.totalRevenue,
+      'Ghi chú': `Từ ${summary.kpi.totalOrders} đơn hàng hợp lệ`,
+    },
+    {
+      'Chỉ số tài chính': 'Giá vốn hàng bán (VNĐ)',
+      'Giá trị': summary.kpi.totalRevenue - summary.kpi.grossProfit,
+      'Ghi chú': 'Tổng giá nhập linh kiện / vật tư đã bán',
+    },
+    {
+      'Chỉ số tài chính': 'Chi phí tiêu hao & phụ phí (VNĐ)',
+      'Giá trị': summary.kpi.totalConsumableCost,
+      'Ghi chú': `${db.overheads.length} khoản tiêu hao`,
+    },
+    {
+      'Chỉ số tài chính': 'Lợi nhuận ròng (VNĐ)',
+      'Giá trị': summary.kpi.netProfit,
+      'Ghi chú': 'Lãi gộp trừ chi phí tiêu hao',
+    },
+    {
+      'Chỉ số tài chính': 'Biên lợi nhuận ròng (%)',
+      'Giá trị': summary.kpi.netMarginPercent,
+      'Ghi chú': `Giá trị ĐH trung bình: ${summary.kpi.avgOrderValue} đ`,
+    },
+    {
+      'Chỉ số tài chính': 'Tổng vốn tồn kho (VNĐ)',
+      'Giá trị': summary.kpi.totalInventoryCapital,
+      'Ghi chú': `Vật tư: ${summary.kpi.rawMaterialCapital} đ | Thành phẩm: ${summary.kpi.finishedProductCapital} đ`,
+    },
+  ];
+  const wsOverview = XLSX.utils.json_to_sheet(overviewRows);
+  wsOverview['!cols'] = autoFitColumns(overviewRows);
+  XLSX.utils.book_append_sheet(wb, wsOverview, 'Tong_Quan_Tai_Chinh');
+
+  // Sheet 2: Kho_Vat_Tu
+  const inventoryRows =
+    db.batches.length > 0
+      ? db.batches.map((b) => {
+          const prod = db.products.find((p) => p.id === b.productId);
+          const cat = prod ? db.categories.find((c) => c.id === prod.categoryId) : undefined;
+          const sup = db.suppliers.find((s) => s.id === b.supplierId);
+          return {
+            'Mã lô': b.batchCode,
+            'Tên vật tư': prod?.name || '—',
+            'Phân loại': cat?.name || 'Vật tư chính',
+            'Nhà cung cấp': sup?.name || '—',
+            'SL tồn': b.remainingQty,
+            'Đơn vị': prod?.baseUnit || '',
+            'Ngưỡng cảnh báo': prod?.lowStockThreshold ?? 0,
+            'Đơn giá vốn (VNĐ)': b.unitCost,
+            'Thành tiền tồn (VNĐ)': Math.round(b.remainingQty * b.unitCost),
+          };
+        })
+      : [
+          {
+            'Mã lô': '—',
+            'Tên vật tư': 'Chưa có dữ liệu tồn kho',
+            'Phân loại': '',
+            'Nhà cung cấp': '',
+            'SL tồn': 0,
+            'Đơn vị': '',
+            'Ngưỡng cảnh báo': 0,
+            'Đơn giá vốn (VNĐ)': 0,
+            'Thành tiền tồn (VNĐ)': 0,
+          },
+        ];
+  const wsInventory = XLSX.utils.json_to_sheet(inventoryRows);
+  wsInventory['!cols'] = autoFitColumns(inventoryRows);
+  XLSX.utils.book_append_sheet(wb, wsInventory, 'Kho_Vat_Tu');
+
+  // Sheet 3: Lap_Rap_BOM
+  const bomRows =
+    db.finishedGoods.length > 0
+      ? db.finishedGoods.map((fg) => ({
+          'Mã thành phẩm': fg.serialCode,
+          'Tên thành phẩm': fg.name,
+          'SL xuất xưởng': fg.quantity,
+          'Tồn kho': fg.remainingQty,
+          'Chi phí linh kiện (VNĐ)': fg.materialCostPerUnit,
+          'Phụ phí tiêu hao (VNĐ)': fg.flatFeePerUnit,
+          'Giá vốn / bộ (VNĐ)': fg.unitCogs,
+          'Giá bán gợi ý (VNĐ)': fg.suggestedPrice,
+          'Bảo hành (tháng)': fg.warrantyMonths,
+        }))
+      : [
+          {
+            'Mã thành phẩm': '—',
+            'Tên thành phẩm': 'Chưa có lệnh lắp ráp',
+            'SL xuất xưởng': 0,
+            'Tồn kho': 0,
+            'Chi phí linh kiện (VNĐ)': 0,
+            'Phụ phí tiêu hao (VNĐ)': 0,
+            'Giá vốn / bộ (VNĐ)': 0,
+            'Giá bán gợi ý (VNĐ)': 0,
+            'Bảo hành (tháng)': 0,
+          },
+        ];
+  const wsBom = XLSX.utils.json_to_sheet(bomRows);
+  wsBom['!cols'] = autoFitColumns(bomRows);
+  XLSX.utils.book_append_sheet(wb, wsBom, 'Lap_Rap_BOM');
+
+  // Sheet 4: Don_Hang
+  const orderRows =
+    db.orders.length > 0
+      ? db.orders.map((o) => ({
+          'Mã đơn': o.orderCode,
+          'Ngày tạo': formatDateTimeVN(o.orderDate),
+          'Khách hàng': o.customerName,
+          'SĐT': o.customerPhone,
+          'Địa chỉ': o.customerAddress,
+          'Sản phẩm': o.items.map((i) => `${i.qty}x ${i.name}`).join('; '),
+          'Đơn vị VC': o.carrier,
+          'Mã vận đơn': o.trackingCode || '',
+          'Tiền hàng thuần (VNĐ)': Math.max(0, o.goodsTotal - o.discount),
+          'Phí ship thu hộ (VNĐ)': o.shippingFee,
+          'Giảm giá (VNĐ)': o.discount,
+          'Tổng thu COD (VNĐ)': o.totalCollect,
+          'Giá vốn (VNĐ)': o.totalCogs,
+          'Lãi ròng (VNĐ)': o.netProfit,
+          'Trạng thái':
+            o.status === 'completed'
+              ? 'Hoàn thành'
+              : o.status === 'shipping'
+                ? 'Đang giao'
+                : 'Đã hủy',
+        }))
+      : [
+          {
+            'Mã đơn': '—',
+            'Ngày tạo': '',
+            'Khách hàng': 'Chưa có đơn hàng',
+            'SĐT': '',
+            'Địa chỉ': '',
+            'Sản phẩm': '',
+            'Đơn vị VC': '',
+            'Mã vận đơn': '',
+            'Tiền hàng thuần (VNĐ)': 0,
+            'Phí ship thu hộ (VNĐ)': 0,
+            'Giảm giá (VNĐ)': 0,
+            'Tổng thu COD (VNĐ)': 0,
+            'Giá vốn (VNĐ)': 0,
+            'Lãi ròng (VNĐ)': 0,
+            'Trạng thái': '',
+          },
+        ];
+  const wsOrders = XLSX.utils.json_to_sheet(orderRows);
+  wsOrders['!cols'] = autoFitColumns(orderRows);
+  XLSX.utils.book_append_sheet(wb, wsOrders, 'Don_Hang');
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `ERPi-Bao-Cao-${dateTag}.xlsx`);
+}

@@ -17,9 +17,11 @@ import {
   ref,
   onValue,
   set,
+  update,
   runTransaction,
   Database,
   goOnline,
+  goOffline,
   serverTimestamp,
 } from 'firebase/database';
 import { ErpiDatabase, PublicWarrantyRecord } from '../types/erpi';
@@ -130,6 +132,47 @@ export function subscribeErpiData(
 export async function saveFullErpiData(uid: string, data: ErpiDatabase): Promise<void> {
   if (!db || !uid) return;
   await set(ref(db, `erpi_private/${uid}`), data);
+}
+
+export async function savePartialErpiData(
+  uid: string,
+  patch: Partial<ErpiDatabase>
+): Promise<void> {
+  if (!db || !uid) return;
+  await update(ref(db, `erpi_private/${uid}`), patch);
+}
+
+/**
+ * Tối ưu vòng đời kết nối Firebase cho quy mô 10.000+ người dùng:
+ * Tự ngắt kết nối (goOffline) sau 60 giây ẩn tab/app, và kết nối lại (goOnline) khi quay lại.
+ */
+export function initFirebaseLifecycle(): () => void {
+  if (!db || typeof document === 'undefined') return () => {};
+  let idleTimer: number | null = null;
+
+  const handleVisibility = () => {
+    if (!db) return;
+    if (document.hidden) {
+      if (idleTimer) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        if (db && document.hidden) {
+          goOffline(db);
+        }
+      }, 60_000);
+    } else {
+      if (idleTimer) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      goOnline(db);
+    }
+  };
+
+  document.addEventListener('visibilitychange', handleVisibility);
+  return () => {
+    if (idleTimer) window.clearTimeout(idleTimer);
+    document.removeEventListener('visibilitychange', handleVisibility);
+  };
 }
 
 export async function saveSecurityConfigRemote(

@@ -20,11 +20,13 @@ import {
 import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
 import { createDefaultSettings } from '../config/defaultSettings';
 import {
+  initFirebaseLifecycle,
   isFirebaseConfigured,
   publishPublicWarranty,
   registerWithEmail as firebaseRegisterWithEmail,
   runStockTransaction,
   saveFullErpiData,
+  savePartialErpiData,
   saveSecurityConfigRemote,
   signInWithEmail as firebaseSignInWithEmail,
   signInWithGoogle,
@@ -33,6 +35,11 @@ import {
   subscribeErpiData,
   syncPricesToNttStore,
 } from '../services/firebase';
+import {
+  pullChangesFromSheets,
+  pushChangesToSheets,
+  schedulePushToSheets,
+} from '../services/googleSheetsSync';
 import {
   createDefaultSecurityConfig,
   createUpdatedPasscodeConfig,
@@ -162,6 +169,8 @@ interface ErpiContextValue {
   restoreBackupData: (incoming: ErpiDatabase, reason: string) => Promise<void>;
   resetDemoData: () => Promise<void>;
   syncNttStore: () => Promise<void>;
+  lastSheetsSyncAt: string | null;
+  syncSheetsNow: () => Promise<void>;
 }
 
 const ErpiContext = createContext<ErpiContextValue | null>(null);
@@ -231,6 +240,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadSecurityConfigLocal(null)
   );
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [lastSheetsSyncAt, setLastSheetsSyncAt] = useState<string | null>(null);
 
   const db = isDemoMode ? demoDb : realDb;
 
@@ -267,15 +277,93 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (isFirebaseConfigured && user) {
         try {
-          await saveFullErpiData(user.uid, next);
+          const patch: Partial<ErpiDatabase> = {};
+          if (next.categories !== realDb.categories) patch.categories = next.categories;
+          if (next.suppliers !== realDb.suppliers) patch.suppliers = next.suppliers;
+          if (next.products !== realDb.products) patch.products = next.products;
+          if (next.batches !== realDb.batches) patch.batches = next.batches;
+          if (next.overheads !== realDb.overheads) patch.overheads = next.overheads;
+          if (next.bomTemplates !== realDb.bomTemplates) patch.bomTemplates = next.bomTemplates;
+          if (next.finishedGoods !== realDb.finishedGoods) patch.finishedGoods = next.finishedGoods;
+          if (next.orders !== realDb.orders) patch.orders = next.orders;
+          if (next.logs !== realDb.logs) patch.logs = next.logs;
+          if (next.settings !== realDb.settings) patch.settings = next.settings;
+
+          if (Object.keys(patch).length > 0 && Object.keys(patch).length < 10) {
+            await savePartialErpiData(user.uid, patch);
+          } else {
+            await saveFullErpiData(user.uid, next);
+          }
         } catch (err) {
           console.error('Firebase sync error:', err);
           showToast('Lỗi đồng bộ Firebase, dữ liệu vẫn được lưu cục bộ.', 'error');
         }
       }
+
+      if (next.settings.googleSheetsTwoWaySync && next.settings.googleSheetsWebhookUrl) {
+        schedulePushToSheets(next.settings.googleSheetsWebhookUrl, next, () => {
+          setLastSheetsSyncAt(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+        });
+      }
     },
-    [user, isDemoMode, showToast]
+    [user, isDemoMode, realDb, showToast]
   );
+
+  // Firebase Connection Lifecycle (goOffline after 60s hidden)
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    return initFirebaseLifecycle();
+  }, []);
+
+  // Two-Way Google Sheets Polling (every 10s & on window focus)
+  useEffect(() => {
+    if (isDemoMode) return;
+    const url = realDb.settings.googleSheetsWebhookUrl?.trim();
+    const enabled = Boolean(realDb.settings.googleSheetsTwoWaySync && url);
+    if (!enabled || !url) return;
+
+    let cancelled = false;
+    const runPull = async () => {
+      if (cancelled || document.hidden) return;
+      const { updatedDb, changedCount } = await pullChangesFromSheets(url, realDb);
+      if (!cancelled && changedCount > 0) {
+        setRealDb(updatedDb);
+        try {
+          localStorage.setItem(getRealStorageKey(user?.uid), JSON.stringify(updatedDb));
+        } catch {
+          // Ignore quota errors
+        }
+        if (isFirebaseConfigured && user) {
+          void savePartialErpiData(user.uid, {
+            batches: updatedDb.batches,
+            finishedGoods: updatedDb.finishedGoods,
+            orders: updatedDb.orders,
+          });
+        }
+        setLastSheetsSyncAt(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+        showToast('Đã đồng bộ thay đổi mới từ Google Sheets', 'info');
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void runPull();
+    }, 10_000);
+    const onFocus = () => {
+      void runPull();
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [
+    isDemoMode,
+    realDb,
+    user,
+    showToast,
+  ]);
 
   const persistSecurityConfig = useCallback(
     async (nextSec: SecurityConfig) => {
@@ -372,7 +460,29 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
     resetIdleTimer();
 
-    return () => {
+    const syncSheetsNow = useCallback(async () => {
+    const url = db.settings.googleSheetsWebhookUrl?.trim();
+    if (!url) {
+      showToast('Chưa cấu hình Google Sheets Webhook URL.', 'error');
+      return;
+    }
+    const pushed = await pushChangesToSheets(url, db);
+    const { updatedDb, changedCount } = await pullChangesFromSheets(url, db);
+    if (changedCount > 0 && !isDemoMode) {
+      await persistDb(updatedDb);
+    }
+    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    setLastSheetsSyncAt(timeStr);
+    if (changedCount > 0) {
+      showToast(`Đã đồng bộ ${changedCount} thay đổi từ Google Sheets!`);
+    } else if (pushed) {
+      showToast(`Đã đồng bộ 2 chiều với Google Sheets (${timeStr}).`);
+    } else {
+      showToast('Không thể kết nối Google Sheets Webhook.', 'error');
+    }
+  }, [db, isDemoMode, persistDb, showToast]);
+
+  return () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
     };
@@ -622,6 +732,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       supplierRating: input.supplierRating,
       deliveryIssues: input.deliveryIssues,
       note: input.note?.trim() || undefined,
+      updatedAt: now.getTime(),
     };
 
     // Update supplier rating & issue history
@@ -824,6 +935,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       warrantyMonths: input.warrantyMonths,
       note: input.note?.trim() || undefined,
       qrPayload: `ERPI:WARRANTY:${serialCode}`,
+      updatedAt: now.getTime(),
     };
 
     const log = makeLog(
@@ -1002,6 +1114,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: input.status,
       warrantyExpiry,
       note: input.note?.trim() || undefined,
+      updatedAt: now.getTime(),
     };
 
     const log = makeLog(
@@ -1269,6 +1382,28 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast(`Đã đồng bộ ${priceList.length} mặt hàng sang NTT Store!`);
   };
 
+  const syncSheetsNow = useCallback(async () => {
+    const url = db.settings.googleSheetsWebhookUrl?.trim();
+    if (!url) {
+      showToast('Chưa cấu hình Google Sheets Webhook URL.', 'error');
+      return;
+    }
+    const pushed = await pushChangesToSheets(url, db);
+    const { updatedDb, changedCount } = await pullChangesFromSheets(url, db);
+    if (changedCount > 0 && !isDemoMode) {
+      await persistDb(updatedDb);
+    }
+    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    setLastSheetsSyncAt(timeStr);
+    if (changedCount > 0) {
+      showToast(`Đã đồng bộ ${changedCount} thay đổi từ Google Sheets!`);
+    } else if (pushed) {
+      showToast(`Đã đồng bộ 2 chiều với Google Sheets (${timeStr}).`);
+    } else {
+      showToast('Không thể kết nối Google Sheets Webhook.', 'error');
+    }
+  }, [db, isDemoMode, persistDb, showToast]);
+
   return (
     <ErpiContext.Provider
       value={{
@@ -1318,6 +1453,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         restoreBackupData,
         resetDemoData,
         syncNttStore,
+        lastSheetsSyncAt,
+        syncSheetsNow,
       }}
     >
       {children}

@@ -59,6 +59,7 @@ export interface InventoryBatch {
   supplierRating: number; // 1 - 5
   deliveryIssues: DeliveryIssue[];
   note?: string;
+  updatedAt?: number;
 }
 
 export interface OverheadExpense {
@@ -113,6 +114,7 @@ export interface FinishedGood {
   warrantyMonths: number;
   note?: string;
   qrPayload: string;
+  updatedAt?: number;
 }
 
 export type OrderItemSource = 'finished_good' | 'material_batch';
@@ -154,6 +156,7 @@ export interface SalesOrder {
   status: OrderStatus;
   warrantyExpiry?: string; // ISO string hạn bảo hành cao nhất trong đơn
   note?: string;
+  updatedAt?: number;
 }
 
 export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'SYNC' | 'SECURITY';
@@ -174,6 +177,8 @@ export interface AuditLog {
 export interface AppSettings {
   pinHash: string; // Simple SHA-256 or plain in local demo (stored securely)
   googleSheetsWebhookUrl: string;
+  googleSheetsTwoWaySync?: boolean;
+  googleSheetsLastSync?: string;
   shopName: string;
   industry?: string;
   shopPhone: string;

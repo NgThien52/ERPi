@@ -11,6 +11,7 @@ import {
   Layers,
   Truck,
   Activity,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -23,6 +24,7 @@ import {
 } from 'recharts';
 import { useErpi } from '../context/ErpiContext';
 import { formatDateTimeVN, formatNumber, formatVND } from '../utils/format';
+import { exportFullErpiExcel } from '../utils/excelExporter';
 import {
   ChartBucket,
   ChartRange,
@@ -120,6 +122,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
 
   return (
     <div className="space-y-5 lg:space-y-6">
+      {/* Quick Export Toolbar */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => exportFullErpiExcel(db)}
+          className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1E293B] text-xs lg:text-[14px] font-semibold inline-flex items-center gap-1.5 shadow-xs transition"
+        >
+          <FileSpreadsheet className="w-4 h-4 text-[#059669]" />
+          Xuất Excel (.xlsx)
+        </button>
+      </div>
+
       {/* TẦNG 1: 4 KPI CARDS */}
       <div
         data-tour="kpi-cards"

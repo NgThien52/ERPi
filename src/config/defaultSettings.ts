@@ -6,6 +6,7 @@ export function createDefaultSettings(): AppSettings {
   return {
     pinHash: 'plain:1234',
     googleSheetsWebhookUrl: '',
+    googleSheetsTwoWaySync: false,
     shopName: DEFAULT_REAL_SHOP_NAME,
     industry: '',
     shopPhone: '',
