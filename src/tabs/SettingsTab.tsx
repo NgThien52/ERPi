@@ -33,8 +33,9 @@ import {
 } from '../services/exportService';
 import { checkAndApplyOtaUpdate } from '../services/otaUpdater';
 import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
-import { ErpiDatabase } from '../types/erpi';
+import { CarrierType, ErpiDatabase } from '../types/erpi';
 import { PinAuditModal } from '../components/PinAuditModal';
+import pkg from '../../package.json';
 
 interface SettingsTabProps {
   onOpenGuide?: () => void;
@@ -75,8 +76,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const [shopName, setShopName] = useState(db.settings.shopName);
   const [industry, setIndustry] = useState(db.settings.industry || '');
   const [shopPhone, setShopPhone] = useState(db.settings.shopPhone);
-  const [minMargin, setMinMargin] = useState(String(db.settings.minProfitMarginPct));
-  const [autoLockMin, setAutoLockMin] = useState(String(db.settings.autoLockMinutes));
+  const [defaultLowStockThreshold, setDefaultLowStockThreshold] = useState(
+    String(db.settings.defaultLowStockThreshold ?? 3)
+  );
+  const [defaultWarrantyMonths, setDefaultWarrantyMonths] = useState(
+    String(db.settings.defaultWarrantyMonths ?? 6)
+  );
+  const [defaultShippingCarrier, setDefaultShippingCarrier] = useState<CarrierType>(
+    db.settings.defaultShippingCarrier || 'SPX'
+  );
+  const [defaultShippingFee, setDefaultShippingFee] = useState(
+    String(db.settings.defaultShippingFee ?? 0)
+  );
+  const [orderCodePrefix, setOrderCodePrefix] = useState(db.settings.orderCodePrefix || 'DH');
+  const [lotCodePrefix, setLotCodePrefix] = useState(db.settings.lotCodePrefix || 'LO');
+  const [qrLabelSize, setQrLabelSize] = useState<'50x30' | '40x30' | 'A6'>(
+    db.settings.qrLabelSize || '50x30'
+  );
+  const [qrShowHotline, setQrShowHotline] = useState(db.settings.qrShowHotline ?? true);
+  const [qrShowWarranty, setQrShowWarranty] = useState(db.settings.qrShowWarranty ?? true);
   const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
   const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
 
@@ -84,8 +102,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     setShopName(db.settings.shopName);
     setIndustry(db.settings.industry || '');
     setShopPhone(db.settings.shopPhone);
-    setMinMargin(String(db.settings.minProfitMarginPct));
-    setAutoLockMin(String(db.settings.autoLockMinutes));
+    setDefaultLowStockThreshold(String(db.settings.defaultLowStockThreshold ?? 3));
+    setDefaultWarrantyMonths(String(db.settings.defaultWarrantyMonths ?? 6));
+    setDefaultShippingCarrier(db.settings.defaultShippingCarrier || 'SPX');
+    setDefaultShippingFee(String(db.settings.defaultShippingFee ?? 0));
+    setOrderCodePrefix(db.settings.orderCodePrefix || 'DH');
+    setLotCodePrefix(db.settings.lotCodePrefix || 'LO');
+    setQrLabelSize(db.settings.qrLabelSize || '50x30');
+    setQrShowHotline(db.settings.qrShowHotline ?? true);
+    setQrShowWarranty(db.settings.qrShowWarranty ?? true);
     setWebhookUrl(db.settings.googleSheetsWebhookUrl);
     setGithubRepo(db.settings.githubRepo);
   }, [db.settings]);
@@ -115,7 +140,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const [newProdBaseUnit, setNewProdBaseUnit] = useState('cái');
   const [newProdBuyUnit, setNewProdBuyUnit] = useState('cái');
   const [newProdConv, setNewProdConv] = useState('1');
-  const [newProdLow, setNewProdLow] = useState('5');
+  const [newProdLow, setNewProdLow] = useState(String(db.settings.defaultLowStockThreshold ?? 3));
   const [newProdPrice, setNewProdPrice] = useState('100000');
 
   // Restore JSON modal
@@ -128,8 +153,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
       shopName: shopName.trim() || 'ERPi',
       industry: industry.trim(),
       shopPhone: shopPhone.trim(),
-      minProfitMarginPct: Math.max(0, Number(minMargin) || 15),
-      autoLockMinutes: Math.max(1, Number(autoLockMin) || 5),
+      defaultLowStockThreshold: Math.max(0, Number(defaultLowStockThreshold) || 3),
+      defaultWarrantyMonths: Math.max(0, Number(defaultWarrantyMonths) || 6),
+      defaultShippingCarrier,
+      defaultShippingFee: Math.max(0, Number(defaultShippingFee) || 0),
+      orderCodePrefix: orderCodePrefix.trim().toUpperCase() || 'DH',
+      lotCodePrefix: lotCodePrefix.trim().toUpperCase() || 'LO',
+      qrLabelSize,
+      qrShowHotline,
+      qrShowWarranty,
       googleSheetsWebhookUrl: webhookUrl.trim(),
       githubRepo: githubRepo.trim(),
     });
@@ -263,112 +295,227 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <form
             onSubmit={handleSaveGeneral}
-            className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4"
+            className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-5 h-fit"
           >
-            <h3 className="font-bold text-[#0F172A]">Cấu hình cửa hàng, cảnh báo & Webhook</h3>
+            {/* Khối 1: Thông tin Cửa hàng & Mặc định Vận hành */}
+            <div className="space-y-3.5">
+              <h3 className="font-bold text-[#0F172A]">
+                1. Thông tin Cửa hàng & Mặc định Vận hành
+              </h3>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Tên cửa hàng (in trên tem QR)
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tên cửa hàng (in trên tem QR)
+                  </label>
+                  <input
+                    type="text"
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Ngành hàng / Lĩnh vực
+                  </label>
+                  <input
+                    type="text"
+                    value={industry}
+                    onChange={(e) => setIndustry(e.target.value)}
+                    placeholder="Điện tử, gia dụng, bán lẻ..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Số điện thoại / Zalo hỗ trợ
+                  </label>
+                  <input
+                    type="text"
+                    value={shopPhone}
+                    onChange={(e) => setShopPhone(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Thời hạn bảo hành mặc định (tháng)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={defaultWarrantyMonths}
+                    onChange={(e) => setDefaultWarrantyMonths(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Ngưỡng cảnh báo hết tồn mặc định
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={defaultLowStockThreshold}
+                    onChange={(e) => setDefaultLowStockThreshold(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Đơn vị vận chuyển ưu tiên
+                  </label>
+                  <select
+                    value={defaultShippingCarrier}
+                    onChange={(e) => setDefaultShippingCarrier(e.target.value as CarrierType)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
+                  >
+                    <option value="SPX">SPX</option>
+                    <option value="GHTK">GHTK</option>
+                    <option value="ViettelPost">ViettelPost</option>
+                    <option value="J&T">J&amp;T</option>
+                    <option value="Grab/Ahamove">Grab/Ahamove</option>
+                    <option value="Trực tiếp">Trực tiếp</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Phí giao hàng mặc định (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={defaultShippingFee}
+                    onChange={(e) => setDefaultShippingFee(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tiền tố mã đơn hàng
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={orderCodePrefix}
+                    onChange={(e) => setOrderCodePrefix(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tiền tố mã lô nhập
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={lotCodePrefix}
+                    onChange={(e) => setLotCodePrefix(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Khổ tem in QR mặc định
+                  </label>
+                  <select
+                    value={qrLabelSize}
+                    onChange={(e) => setQrLabelSize(e.target.value as '50x30' | '40x30' | 'A6')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
+                  >
+                    <option value="50x30">50×30 mm</option>
+                    <option value="40x30">40×30 mm</option>
+                    <option value="A6">A6</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-semibold text-slate-700">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={qrShowHotline}
+                    onChange={(e) => setQrShowHotline(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0284C7]"
+                  />
+                  In SĐT lên tem QR
                 </label>
-                <input
-                  type="text"
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ngành hàng / Lĩnh vực</label>
-                <input
-                  type="text"
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                  placeholder="Điện tử, gia dụng, bán lẻ..."
-                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Hotline / Zalo</label>
-                <input
-                  type="text"
-                  value={shopPhone}
-                  onChange={(e) => setShopPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Ngưỡng cảnh báo % lợi nhuận
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={qrShowWarranty}
+                    onChange={(e) => setQrShowWarranty(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0284C7]"
+                  />
+                  In hạn bảo hành lên tem QR
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={minMargin}
-                  onChange={(e) => setMinMargin(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Tự khóa màn hình sau (phút)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={autoLockMin}
-                  onChange={(e) => setAutoLockMin(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
-                />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Google Sheets Webhook URL (Google Apps Script)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={webhookUrl}
-                  onChange={(e) => setWebhookUrl(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={handleTestWebhook}
-                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
-                >
-                  <Send className="w-3.5 h-3.5 text-[#0284C7]" />
-                  Thử
-                </button>
+            {/* Khối 2: Tích hợp Google Sheets & Cập nhật ứng dụng (OTA) */}
+            <div className="pt-4 border-t border-slate-200 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-[#0F172A]">
+                  2. Tích hợp Google Sheets &amp; Cập nhật ứng dụng (OTA)
+                </h3>
+                <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0284C7]">
+                  v{pkg.version}
+                </span>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Repo GitHub cập nhật OTA Android (owner/repo)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={githubRepo}
-                  onChange={(e) => setGithubRepo(e.target.value)}
-                  placeholder="NgThien52/ERPi"
-                  className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={handleCheckOta}
-                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#0284C7]" />
-                  Kiểm tra OTA
-                </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Google Sheets Webhook URL (Google Apps Script)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestWebhook}
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Thử gửi
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Kho GitHub cập nhật OTA Android (owner/repo)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={githubRepo}
+                    onChange={(e) => setGithubRepo(e.target.value)}
+                    placeholder="NgThien52/ERPi"
+                    className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCheckOta}
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Kiểm tra OTA
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -669,9 +816,47 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                 )}
               </div>
             </div>
+            {/* Backup & Restore JSON */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
+              <div>
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#0284C7]" />
+                  Sao lưu &amp; Khôi phục Dữ liệu (JSON)
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Xuất toàn bộ dữ liệu cửa hàng, kho, BOM và đơn hàng ra tệp JSON (không bao gồm mật mã bảo mật) hoặc khôi phục lại từ tệp sao lưu.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportBackupJson(db)}
+                  className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Xuất tệp sao lưu (.json)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Khôi phục từ tệp (.json)
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json"
+        onChange={handleFileChange}
+        className="hidden"
+      />
 
       {/* SECTION 2: CATALOGS (CATEGORIES, SUPPLIERS, PRODUCTS, TEMPLATES) */}
       {section === 'catalog' && (
@@ -991,13 +1176,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                 <Upload className="w-4 h-4" />
                 Khôi phục JSON
               </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                onChange={handleFileChange}
-                className="hidden"
-              />
               {isDemoMode && (
                 <button
                   type="button"

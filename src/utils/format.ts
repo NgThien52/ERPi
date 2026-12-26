@@ -49,11 +49,15 @@ export function generateBatchCode(
   productSku: string,
   supplierShortCode: string,
   existingCodes: string[],
-  date: Date = new Date()
+  date: Date = new Date(),
+  lotPrefix = ''
 ): string {
+  const cleanPrefix = lotPrefix.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
   const cleanSku = productSku.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10) || 'SP';
   const cleanSup = supplierShortCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) || 'ERPI';
-  const base = `${cleanSku}-${cleanSup}-${toDDMMYY(date)}`;
+  const base = cleanPrefix
+    ? `${cleanPrefix}-${cleanSku}-${cleanSup}-${toDDMMYY(date)}`
+    : `${cleanSku}-${cleanSup}-${toDDMMYY(date)}`;
   if (!existingCodes.includes(base)) return base;
   let idx = 2;
   while (existingCodes.includes(`${base}-${idx}`)) {
@@ -62,8 +66,13 @@ export function generateBatchCode(
   return `${base}-${idx}`;
 }
 
-export function generateOrderCode(existingCodes: string[], date: Date = new Date()): string {
-  const prefix = `DH-${toDDMMYY(date)}-`;
+export function generateOrderCode(
+  existingCodes: string[],
+  date: Date = new Date(),
+  orderPrefix = 'DH'
+): string {
+  const cleanPrefix = orderPrefix.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || 'DH';
+  const prefix = `${cleanPrefix}-${toDDMMYY(date)}-`;
   let seq = 1;
   while (existingCodes.includes(`${prefix}${String(seq).padStart(3, '0')}`)) {
     seq += 1;

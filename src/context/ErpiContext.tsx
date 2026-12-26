@@ -18,6 +18,7 @@ import {
   Supplier,
 } from '../types/erpi';
 import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
+import { createDefaultSettings } from '../config/defaultSettings';
 import {
   isFirebaseConfigured,
   publishPublicWarranty,
@@ -172,6 +173,7 @@ function loadRealDb(uid?: string | null): ErpiDatabase {
     if (raw) {
       const parsed = JSON.parse(raw) as ErpiDatabase;
       if (parsed && Array.isArray(parsed.products) && parsed.settings) {
+        parsed.settings = { ...createDefaultSettings(), ...parsed.settings };
         if (!parsed.settings.githubRepo || parsed.settings.githubRepo === 'your-username/ERPi') {
           parsed.settings.githubRepo = 'NgThien52/ERPi';
           localStorage.setItem(key, JSON.stringify(parsed));
@@ -326,7 +328,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             finishedGoods: remoteData.finishedGoods || [],
             orders: remoteData.orders || [],
             logs: remoteData.logs || [],
-            settings: remoteData.settings,
+            settings: { ...createDefaultSettings(), ...remoteData.settings },
             securityConfig: remoteData.securityConfig,
           };
           setRealDb(synced);
@@ -501,17 +503,13 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (minutes: number) => {
       const nextSec: SecurityConfig = { ...securityConfig, autoLockMinutes: minutes };
       await persistSecurityConfig(nextSec);
-      await persistDb({
-        ...db,
-        settings: { ...db.settings, autoLockMinutes: minutes },
-      });
       showToast(
         minutes === 0
           ? 'Đã tắt tự động khóa màn hình.'
           : `Đã đặt tự động khóa sau ${minutes} phút.`
       );
     },
-    [securityConfig, persistSecurityConfig, db, persistDb, showToast]
+    [securityConfig, persistSecurityConfig, showToast]
   );
 
   const lockApp = useCallback(() => {
@@ -602,7 +600,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       product.sku,
       supplier.shortCode,
       db.batches.map((b) => b.batchCode),
-      now
+      now,
+      db.settings.lotCodePrefix
     );
 
     const initialQty = Number((input.purchaseQty * input.conversionFactor).toFixed(4));
@@ -969,7 +968,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const now = new Date();
     const orderCode = generateOrderCode(
       db.orders.map((o) => o.orderCode),
-      now
+      now,
+      db.settings.orderCodePrefix
     );
 
     const goodsTotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
@@ -1196,8 +1196,14 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const restoreBackupData = async (incoming: ErpiDatabase, reason: string) => {
     const log = makeLog('SYNC', 'settings', 'restore', 'Khôi phục dữ liệu từ file JSON Backup', reason);
+    const mergedSettings = {
+      ...createDefaultSettings(),
+      ...incoming.settings,
+      pinHash: incoming.settings?.pinHash || db.settings.pinHash,
+    };
     await persistDb({
       ...incoming,
+      settings: mergedSettings,
       logs: [log, ...(incoming.logs || [])].slice(0, 500),
     });
     showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu!');

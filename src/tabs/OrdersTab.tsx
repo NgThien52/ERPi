@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShoppingCart,
   Sparkles,
@@ -32,9 +32,16 @@ export const OrdersTab: React.FC = () => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [carrier, setCarrier] = useState<CarrierType>('SPX');
+  const [carrier, setCarrier] = useState<CarrierType>(
+    db.settings.defaultShippingCarrier || 'SPX'
+  );
   const [trackingCode, setTrackingCode] = useState('');
-  const [shippingFee, setShippingFee] = useState(30000);
+  const [shippingFee, setShippingFee] = useState(db.settings.defaultShippingFee ?? 0);
+
+  useEffect(() => {
+    setCarrier(db.settings.defaultShippingCarrier || 'SPX');
+    setShippingFee(db.settings.defaultShippingFee ?? 0);
+  }, [db.settings.defaultShippingCarrier, db.settings.defaultShippingFee]);
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
 
@@ -192,10 +199,8 @@ export const OrdersTab: React.FC = () => {
     const netProfit = netGoods - totalCogs;
     const marginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(1)) : 0;
     const isLoss = cart.length > 0 && netProfit < 0;
-    const isLowMargin =
-      cart.length > 0 && !isLoss && marginPct < (db.settings.minProfitMarginPct || 15);
-    return { goodsTotal, totalCogs, netGoods, totalCollect, netProfit, marginPct, isLoss, isLowMargin };
-  }, [cart, discount, shippingFee, db.settings.minProfitMarginPct]);
+    return { goodsTotal, totalCogs, netGoods, totalCollect, netProfit, marginPct, isLoss };
+  }, [cart, discount, shippingFee]);
 
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -585,17 +590,15 @@ export const OrdersTab: React.FC = () => {
           {/* LIVE PROFIT MARGIN CARD */}
           <div
             className={`rounded-2xl border p-4 space-y-2 transition ${
-              financials.isLoss || financials.isLowMargin
+              financials.isLoss
                 ? 'bg-red-50 border-[#DC2626] ring-2 ring-red-200'
                 : 'bg-slate-50 border-[#E2E8F0]'
             }`}
           >
-            {(financials.isLoss || financials.isLowMargin) && (
+            {financials.isLoss && (
               <div className="flex items-center gap-2 text-xs font-bold text-[#DC2626] animate-pulse pb-1 border-b border-red-200">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                {financials.isLoss
-                  ? 'CẢNH BÁO BÁN LỖ! Giá bán đang thấp hơn giá vốn.'
-                  : `CẢNH BÁO BIÊN LỢI NHUẬN THẤP (${financials.marginPct}% < ngưỡng ${db.settings.minProfitMarginPct}%)`}
+                CẢNH BÁO BÁN LỖ! Giá bán đang thấp hơn giá vốn.
               </div>
             )}
 
@@ -617,7 +620,7 @@ export const OrdersTab: React.FC = () => {
               </span>
               <span
                 className={`font-extrabold ${
-                  financials.isLoss || financials.isLowMargin
+                  financials.isLoss
                     ? 'text-[#DC2626]'
                     : 'text-[#16A34A]'
                 }`}
@@ -676,7 +679,7 @@ export const OrdersTab: React.FC = () => {
                 </tr>
               ) : (
                 filteredOrders.map((o) => {
-                  const lowMargin = o.profitMarginPct < db.settings.minProfitMarginPct;
+                  const isOrderLoss = o.netProfit < 0;
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/70 transition">
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -731,7 +734,7 @@ export const OrdersTab: React.FC = () => {
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div
                           className={`font-bold ${
-                            lowMargin ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                            isOrderLoss ? 'text-[#DC2626]' : 'text-[#16A34A]'
                           }`}
                         >
                           {formatVND(o.netProfit)}

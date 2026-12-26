@@ -8,6 +8,9 @@ interface WarrantyLabelModalProps {
   item: FinishedGood | null;
   shopName: string;
   shopPhone: string;
+  labelSize?: '50x30' | '40x30' | 'A6';
+  showHotline?: boolean;
+  showWarranty?: boolean;
   onClose: () => void;
 }
 
@@ -15,6 +18,9 @@ export const WarrantyLabelModal: React.FC<WarrantyLabelModalProps> = ({
   item,
   shopName,
   shopPhone,
+  labelSize = '50x30',
+  showHotline = true,
+  showWarranty = true,
   onClose,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -38,7 +44,9 @@ export const WarrantyLabelModal: React.FC<WarrantyLabelModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#0284C7]" />
-            <h3 className="font-bold text-[#0F172A] text-sm">Tem Bảo Hành Nhiệt 75×100mm</h3>
+            <h3 className="font-bold text-[#0F172A] text-sm">
+              Tem Bảo Hành Nhiệt ({labelSize === 'A6' ? 'A6' : `${labelSize.replace('x', '×')} mm`})
+            </h3>
           </div>
           <button
             type="button"
@@ -57,7 +65,9 @@ export const WarrantyLabelModal: React.FC<WarrantyLabelModalProps> = ({
           >
             <div className="border-b-2 border-slate-900 pb-2 text-center">
               <div className="text-xs font-extrabold uppercase tracking-wider">{shopName}</div>
-              <div className="text-[11px] font-medium text-slate-600">Hotline/Zalo: {shopPhone}</div>
+              {showHotline && shopPhone && (
+                <div className="text-[11px] font-medium text-slate-600">Hotline/Zalo: {shopPhone}</div>
+              )}
             </div>
 
             <div className="py-2 text-center">
@@ -88,10 +98,12 @@ export const WarrantyLabelModal: React.FC<WarrantyLabelModalProps> = ({
                 <span className="text-slate-500">Ngày xuất xưởng:</span>
                 <span className="font-semibold">{formatDateVN(item.assembledDate)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Thời hạn BH:</span>
-                <span className="font-bold">{item.warrantyMonths} tháng</span>
-              </div>
+              {showWarranty && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Thời hạn BH:</span>
+                  <span className="font-bold">{item.warrantyMonths} tháng</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">Giá niêm yết:</span>
                 <span className="font-semibold">{formatVND(item.suggestedPrice)}</span>
@@ -113,7 +125,7 @@ export const WarrantyLabelModal: React.FC<WarrantyLabelModalProps> = ({
               className="flex-1 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center justify-center gap-2"
             >
               <Printer className="w-4 h-4" />
-              In tem 75×100mm
+              In tem ({labelSize === 'A6' ? 'A6' : `${labelSize.replace('x', '×')} mm`})
             </button>
           </div>
         </div>

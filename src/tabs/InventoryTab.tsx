@@ -121,9 +121,11 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     return generateBatchCode(
       selectedProduct.sku,
       selectedSupplier.shortCode,
-      db.batches.map((b) => b.batchCode)
+      db.batches.map((b) => b.batchCode),
+      new Date(),
+      db.settings.lotCodePrefix
     );
-  }, [selectedProduct, selectedSupplier, db.batches]);
+  }, [selectedProduct, selectedSupplier, db.batches, db.settings.lotCodePrefix]);
 
   const previewInitialQty = (Number(inPurchaseQty) || 0) * (Number(inConversion) || 1);
   const previewUnitCost =

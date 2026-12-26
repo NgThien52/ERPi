@@ -14,17 +14,22 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 /**
- * Xuất file sao lưu toàn bộ dữ liệu định dạng JSON
+ * Xuất file sao lưu toàn bộ dữ liệu định dạng JSON (loại bỏ mật mã bảo mật Lớp 2)
  */
 export function exportBackupJson(data: ErpiDatabase) {
+  const { securityConfig: _sec, ...rest } = data;
+  const { pinHash: _pin, ...safeSettings } = data.settings;
   const payload = {
     app: 'ERPi',
     exportedAt: new Date().toISOString(),
-    data,
+    data: {
+      ...rest,
+      settings: safeSettings,
+    },
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const dateTag = new Date().toISOString().slice(0, 10);
-  downloadBlob(blob, `ERPi_Backup_${dateTag}.json`);
+  downloadBlob(blob, `ERPi-Backup-${dateTag}.json`);
 }
 
 /**

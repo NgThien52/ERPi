@@ -1,4 +1,7 @@
 import { ErpiDatabase } from '../types/erpi';
+import { createDefaultSettings, DEFAULT_REAL_SHOP_NAME } from '../config/defaultSettings';
+
+export { DEFAULT_REAL_SHOP_NAME };
 
 const daysAgo = (days: number): string => {
   const d = new Date();
@@ -6,9 +9,7 @@ const daysAgo = (days: number): string => {
   return d.toISOString();
 };
 
-// Default PIN is "123456" (stored as raw fallback marker for instant first-time verify, auto-hashed on change)
-export const DEFAULT_DEMO_PIN = '123456';
-export const DEFAULT_REAL_SHOP_NAME = 'Không gian làm việc mới';
+export const DEFAULT_DEMO_PIN = '1234';
 
 export function createEmptyDatabase(): ErpiDatabase {
   return {
@@ -21,17 +22,7 @@ export function createEmptyDatabase(): ErpiDatabase {
     finishedGoods: [],
     orders: [],
     logs: [],
-    settings: {
-      pinHash: `plain:${DEFAULT_DEMO_PIN}`,
-      minProfitMarginPct: 15,
-      googleSheetsWebhookUrl: '',
-      autoLockMinutes: 5,
-      shopName: DEFAULT_REAL_SHOP_NAME,
-      industry: '',
-      shopPhone: '',
-      shopAddress: '',
-      githubRepo: import.meta.env.VITE_GITHUB_REPO || 'NgThien52/ERPi',
-    },
+    settings: createDefaultSettings(),
   };
 }
 
@@ -593,15 +584,11 @@ export function createDemoPresetData(): ErpiDatabase {
       },
     ],
     settings: {
-      pinHash: `plain:${DEFAULT_DEMO_PIN}`,
-      minProfitMarginPct: 15,
-      googleSheetsWebhookUrl: '',
-      autoLockMinutes: 5,
+      ...createDefaultSettings(),
       shopName: 'ERPi Tech & Battery Lab',
       industry: 'Điện tử, IoT & Pin Lithium',
       shopPhone: '0909 123 456',
       shopAddress: 'TP. Hồ Chí Minh',
-      githubRepo: import.meta.env.VITE_GITHUB_REPO || 'NgThien52/ERPi',
     },
   };
 }

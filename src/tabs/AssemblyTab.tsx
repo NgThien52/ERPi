@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Wrench,
   Plus,
@@ -38,7 +38,13 @@ export const AssemblyTab: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [flatFee, setFlatFee] = useState(15000);
   const [suggestedPrice, setSuggestedPrice] = useState(395000);
-  const [warrantyMonths, setWarrantyMonths] = useState(6);
+  const [warrantyMonths, setWarrantyMonths] = useState(
+    db.settings.defaultWarrantyMonths ?? 6
+  );
+
+  useEffect(() => {
+    setWarrantyMonths(db.settings.defaultWarrantyMonths ?? 6);
+  }, [db.settings.defaultWarrantyMonths]);
   const [note, setNote] = useState('');
   const [rows, setRows] = useState<BomRowDraft[]>(() =>
     fifoBatches[0] ? [{ id: 'row_1', batchId: fifoBatches[0].id, qty: 1 }] : []
@@ -434,7 +440,7 @@ export const AssemblyTab: React.FC = () => {
                 Biên lợi nhuận dự kiến:{' '}
                 <strong
                   className={
-                    estMarginPct < db.settings.minProfitMarginPct
+                    estMarginPct < 0
                       ? 'text-[#DC2626]'
                       : 'text-[#16A34A]'
                   }
@@ -515,6 +521,9 @@ export const AssemblyTab: React.FC = () => {
         item={labelTarget}
         shopName={db.settings.shopName}
         shopPhone={db.settings.shopPhone}
+        labelSize={db.settings.qrLabelSize}
+        showHotline={db.settings.qrShowHotline}
+        showWarranty={db.settings.qrShowWarranty}
         onClose={() => setLabelTarget(null)}
       />
 

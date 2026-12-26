@@ -173,15 +173,23 @@ export interface AuditLog {
 
 export interface AppSettings {
   pinHash: string; // Simple SHA-256 or plain in local demo (stored securely)
-  minProfitMarginPct: number; // Mặc định 15%
   googleSheetsWebhookUrl: string;
-  autoLockMinutes: number; // Mặc định 5 phút
   shopName: string;
   industry?: string;
   shopPhone: string;
   shopAddress: string;
   nttStoreLastSync?: string;
   githubRepo: string;
+  // Operational defaults
+  defaultLowStockThreshold: number;
+  defaultWarrantyMonths: number;
+  defaultShippingCarrier: CarrierType;
+  defaultShippingFee: number;
+  orderCodePrefix: string;
+  lotCodePrefix: string;
+  qrLabelSize: '50x30' | '40x30' | 'A6';
+  qrShowHotline: boolean;
+  qrShowWarranty: boolean;
 }
 
 export interface ErpiDatabase {
