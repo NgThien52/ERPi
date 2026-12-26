@@ -1,17 +1,19 @@
 {
   "rules": {
     "erpi_private": {
-      ".read": "auth != null && auth.token.email === 'YOUR_OWNER_EMAIL@gmail.com'",
-      ".write": "auth != null && auth.token.email === 'YOUR_OWNER_EMAIL@gmail.com'"
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
     },
     "public": {
       "warranty": {
         ".read": true,
-        ".write": "auth != null && auth.token.email === 'YOUR_OWNER_EMAIL@gmail.com'"
+        ".write": "auth != null"
       },
       "ntt_store_prices": {
         ".read": true,
-        ".write": "auth != null && auth.token.email === 'YOUR_OWNER_EMAIL@gmail.com'"
+        ".write": "auth != null"
       }
     }
   }

@@ -16,8 +16,15 @@ import {
   BookOpen,
   FlaskConical,
   LogOut,
+  Fingerprint,
+  Lock,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
+import {
+  PasscodeMode,
+  validatePasscodeForMode,
+} from '../security/lockLayer2';
+import { verifyBiometric } from '../security/biometricAuth';
 import {
   exportBackupJson,
   exportS1HkdCsv,
@@ -39,12 +46,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     isFirebaseReady,
     user,
     isDemoMode,
+    securityConfig,
     loginGoogle,
     logoutGoogle,
     enterDemoMode,
     exitDemoMode,
     updateSettings,
-    updatePin,
+    updateLayer2Security,
+    updateAutoLockMinutes,
+    toggleBiometric,
     verifyPin,
     saveCategory,
     deleteCategory,
@@ -80,9 +90,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     setGithubRepo(db.settings.githubRepo);
   }, [db.settings]);
 
-  // Change PIN form
+  // Layer 2 Security form
+  const [selectedMode, setSelectedMode] = useState<PasscodeMode>(securityConfig.passcodeMode);
   const [oldPin, setOldPin] = useState('');
   const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [bioToggling, setBioToggling] = useState(false);
+
+  useEffect(() => {
+    setSelectedMode(securityConfig.passcodeMode);
+  }, [securityConfig.passcodeMode]);
 
   // Quick add catalog forms
   const [newCatName, setNewCatName] = useState('');
@@ -118,20 +135,47 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     });
   };
 
-  const handleChangePin = async (e: React.FormEvent) => {
+  const handleChangeLayer2Passcode = async (e: React.FormEvent, useBiometricCheck = false) => {
     e.preventDefault();
-    if (newPin.trim().length < 6) {
-      showToast('Mã PIN mới phải có ít nhất 6 ký tự / chữ số.', 'error');
+    const check = validatePasscodeForMode(selectedMode, newPin);
+    if (!check.valid) {
+      showToast(check.error || 'Mật mã không hợp lệ.', 'error');
       return;
     }
-    const ok = await verifyPin(oldPin.trim());
-    if (!ok) {
-      showToast('Mã PIN hiện tại không chính xác.', 'error');
+    if (newPin !== confirmPin) {
+      showToast('Xác nhận mật mã mới không khớp.', 'error');
       return;
     }
-    await updatePin(newPin.trim(), 'Người dùng đổi mã PIN trong Cài đặt');
+
+    if (useBiometricCheck) {
+      const bio = await verifyBiometric(securityConfig.biometricCredentialId);
+      if (!bio.ok) {
+        showToast(bio.error || 'Xác thực vân tay thất bại.', 'error');
+        return;
+      }
+    } else {
+      const ok = await verifyPin(oldPin);
+      if (!ok) {
+        showToast('Mật mã hiện tại không chính xác.', 'error');
+        return;
+      }
+    }
+
+    await updateLayer2Security(
+      selectedMode,
+      newPin,
+      `Đổi cấu hình mật mã Lớp 2 sang chế độ ${selectedMode}`
+    );
     setOldPin('');
     setNewPin('');
+    setConfirmPin('');
+  };
+
+  const handleToggleBiometric = async () => {
+    if (bioToggling) return;
+    setBioToggling(true);
+    await toggleBiometric(!securityConfig.biometricEnabled);
+    setBioToggling(false);
   };
 
   const handleTestWebhook = async () => {
@@ -337,42 +381,187 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
           </form>
 
           <div className="space-y-4">
-            {/* Change PIN */}
-            <form
-              onSubmit={handleChangePin}
-              className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3"
-            >
-              <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#0284C7]" />
-                Đổi Mã PIN 6 số / Mật khẩu mở App
-              </h3>
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={oldPin}
-                  onChange={(e) => setOldPin(e.target.value)}
-                  placeholder="PIN hiện tại (mặc định 123456)"
-                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                  required
-                />
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={newPin}
-                  onChange={(e) => setNewPin(e.target.value)}
-                  placeholder="Mã PIN mới (≥ 6 số)"
-                  className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                  required
-                />
+            {/* Layer 1 + Layer 2 + Biometric Security Card */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-[#0284C7]" />
+                  Bảo mật 2 Lớp & Đồng bộ Thiết bị
+                </h3>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-[#0284C7]">
+                  SHA-256 + Salt
+                </span>
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+
+              {/* Layer 1 Account Info */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-semibold text-[#0F172A] truncate">
+                    Lớp 1 (Đám mây):{' '}
+                    {user ? user.email || 'Đã xác thực' : 'Chưa đăng nhập Firebase'}
+                  </div>
+                  <div className="text-slate-500 font-mono text-[11px]">
+                    {user
+                      ? `UID: ${user.uid.slice(0, 10)}... • /erpi_private/${user.uid.slice(0, 8)}...`
+                      : isFirebaseReady
+                        ? 'Đăng nhập để đồng bộ máy tính & điện thoại'
+                        : 'Chế độ lưu trữ cục bộ'}
+                  </div>
+                </div>
+                {isFirebaseReady && (
+                  <button
+                    type="button"
+                    onClick={() => (user ? logoutGoogle() : loginGoogle().catch(() => {}))}
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0284C7] shrink-0"
+                  >
+                    {user ? 'Đăng xuất tài khoản' : 'Đăng nhập Google'}
+                  </button>
+                )}
+              </div>
+
+              {/* Biometric Toggle & Auto-Lock */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#E2E8F0] p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+                      <Fingerprint className="w-4 h-4 text-[#0284C7]" />
+                      Mở khóa bằng Vân tay
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {securityConfig.biometricEnabled ? 'Đang bật' : 'Đang tắt'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={bioToggling}
+                    onClick={handleToggleBiometric}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                      securityConfig.biometricEnabled
+                        ? 'bg-[#16A34A] text-white hover:bg-emerald-700'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {bioToggling
+                      ? 'Đang xử lý...'
+                      : securityConfig.biometricEnabled
+                        ? 'Đang BẬT'
+                        : 'Đang TẮT'}
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-[#E2E8F0] p-3">
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">
+                    Tự động khóa màn hình
+                  </label>
+                  <select
+                    value={String(securityConfig.autoLockMinutes)}
+                    onChange={(e) => void updateAutoLockMinutes(Number(e.target.value))}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-semibold bg-white"
+                  >
+                    <option value="1">Sau 1 phút không thao tác</option>
+                    <option value="5">Sau 5 phút không thao tác</option>
+                    <option value="15">Sau 15 phút không thao tác</option>
+                    <option value="30">Sau 30 phút không thao tác</option>
+                    <option value="0">Không tự động khóa</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Layer 2 Passcode Mode & Update Form */}
+              <form
+                onSubmit={(e) => void handleChangeLayer2Passcode(e, false)}
+                className="space-y-3 pt-2 border-t border-slate-100"
               >
-                Cập nhật Mã PIN
-              </button>
-            </form>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Chế độ mật mã Lớp 2
+                  </label>
+                  <select
+                    value={selectedMode}
+                    onChange={(e) => {
+                      setSelectedMode(e.target.value as PasscodeMode);
+                      setNewPin('');
+                      setConfirmPin('');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold bg-white"
+                  >
+                    <option value="PIN_4">
+                      1. Mã PIN 4 số tiêu chuẩn (Tự mở ngay khi đủ 4 số)
+                    </option>
+                    <option value="DECOY_4_TO_9">
+                      2. Mật mã đánh lừa độ dài (Hiển thị giả 4 số, đặt thật 4–9 số)
+                    </option>
+                    <option value="ALPHANUMERIC">
+                      3. Mật khẩu hỗn hợp (Chữ cái, số & ký hiệu đặc biệt 4–32 ký tự)
+                    </option>
+                  </select>
+                  {selectedMode === 'DECOY_4_TO_9' && (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                      Chế độ đánh lừa: Màn hình khóa luôn chỉ hiển thị 4 chấm tròn, nhưng mật mã thật dài từ 4 đến 9 chữ số (bấm Mở khóa để xác nhận).
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="password"
+                    value={oldPin}
+                    onChange={(e) => setOldPin(e.target.value)}
+                    placeholder={
+                      securityConfig.isDefaultPin
+                        ? 'Mã hiện tại (mặc định 1234)'
+                        : 'Mật mã hiện tại'
+                    }
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                    required
+                  />
+                  <input
+                    type="password"
+                    inputMode={selectedMode === 'ALPHANUMERIC' ? 'text' : 'numeric'}
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value)}
+                    placeholder={
+                      selectedMode === 'PIN_4'
+                        ? 'Mã PIN mới (4 số)'
+                        : selectedMode === 'DECOY_4_TO_9'
+                          ? 'Mã mới (4–9 chữ số)'
+                          : 'Mật khẩu mới (4–32 ký tự)'
+                    }
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                    required
+                  />
+                  <input
+                    type="password"
+                    inputMode={selectedMode === 'ALPHANUMERIC' ? 'text' : 'numeric'}
+                    value={confirmPin}
+                    onChange={(e) => setConfirmPin(e.target.value)}
+                    placeholder="Xác nhận mật mã mới"
+                    className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    Lưu mật mã Lớp 2
+                  </button>
+                  {securityConfig.biometricEnabled && (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleChangeLayer2Passcode(e, true)}
+                      className="px-3.5 py-2 rounded-xl border border-[#0284C7]/30 bg-sky-50 hover:bg-sky-100 text-[#0284C7] text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Fingerprint className="w-3.5 h-3.5" />
+                      Xác nhận đổi bằng Vân tay
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
 
             {/* NTT Store Sync & Firebase Status */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">

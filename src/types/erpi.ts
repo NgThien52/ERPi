@@ -1,3 +1,5 @@
+import type { SecurityConfig } from '../security/lockLayer2';
+
 export type TabId = 'dashboard' | 'inventory' | 'assembly' | 'orders' | 'settings';
 
 export type DeliveryIssue =
@@ -193,6 +195,7 @@ export interface ErpiDatabase {
   orders: SalesOrder[];
   logs: AuditLog[];
   settings: AppSettings;
+  securityConfig?: SecurityConfig;
 }
 
 export interface PublicWarrantyRecord {

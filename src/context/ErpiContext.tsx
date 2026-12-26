@@ -17,18 +17,31 @@ import {
   SalesOrder,
   Supplier,
 } from '../types/erpi';
-import { createDemoPresetData, createEmptyDatabase, DEFAULT_DEMO_PIN } from '../data/demoPreset';
+import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
 import {
   isFirebaseConfigured,
   publishPublicWarranty,
+  registerWithEmail as firebaseRegisterWithEmail,
   runStockTransaction,
   saveFullErpiData,
+  saveSecurityConfigRemote,
+  signInWithEmail as firebaseSignInWithEmail,
   signInWithGoogle,
   signOutGoogle,
   subscribeAuth,
   subscribeErpiData,
   syncPricesToNttStore,
 } from '../services/firebase';
+import {
+  createDefaultSecurityConfig,
+  createUpdatedPasscodeConfig,
+  loadSecurityConfigLocal,
+  PasscodeMode,
+  saveSecurityConfigLocal,
+  SecurityConfig,
+  verifyLayer2Passcode,
+} from '../security/lockLayer2';
+import { enrollBiometric, verifyBiometric } from '../security/biometricAuth';
 import { sendGoogleSheetsWebhook } from '../services/exportService';
 import {
   addMonthsISO,
@@ -57,13 +70,20 @@ interface ErpiContextValue {
   authLoading: boolean;
   isDemoMode: boolean;
   isUnlocked: boolean;
+  securityConfig: SecurityConfig;
   toast: ToastMessage | null;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   loginGoogle: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (email: string, password: string) => Promise<void>;
   logoutGoogle: () => Promise<void>;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
   unlockApp: (pin: string) => Promise<boolean>;
+  unlockWithBiometric: () => Promise<{ ok: boolean; error?: string }>;
+  toggleBiometric: (enable: boolean) => Promise<{ ok: boolean; error?: string }>;
+  updateLayer2Security: (mode: PasscodeMode, newPasscode: string, reason: string) => Promise<void>;
+  updateAutoLockMinutes: (minutes: number) => Promise<void>;
   verifyPin: (pin: string) => Promise<boolean>;
   lockApp: () => void;
   updatePin: (newPin: string, reason: string) => Promise<void>;
@@ -205,6 +225,9 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [securityConfig, setSecurityConfig] = useState<SecurityConfig>(() =>
+    loadSecurityConfigLocal(null)
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const db = isDemoMode ? demoDb : realDb;
@@ -242,7 +265,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (isFirebaseConfigured && user) {
         try {
-          await saveFullErpiData(next);
+          await saveFullErpiData(user.uid, next);
         } catch (err) {
           console.error('Firebase sync error:', err);
           showToast('Lỗi đồng bộ Firebase, dữ liệu vẫn được lưu cục bộ.', 'error');
@@ -250,6 +273,21 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     },
     [user, isDemoMode, showToast]
+  );
+
+  const persistSecurityConfig = useCallback(
+    async (nextSec: SecurityConfig) => {
+      setSecurityConfig(nextSec);
+      saveSecurityConfigLocal(user?.uid, nextSec);
+      if (isFirebaseConfigured && user && !isDemoMode) {
+        try {
+          await saveSecurityConfigRemote(user.uid, nextSec);
+        } catch (err) {
+          console.error('Security config sync error:', err);
+        }
+      }
+    },
+    [user, isDemoMode]
   );
 
   // Firebase Auth subscription
@@ -262,6 +300,9 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(u);
       if (u) {
         setRealDb(loadRealDb(u.uid));
+        setSecurityConfig(loadSecurityConfigLocal(u.uid));
+      } else {
+        setSecurityConfig(loadSecurityConfigLocal(null));
       }
       setAuthLoading(false);
     });
@@ -272,6 +313,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!isFirebaseConfigured || !user || isDemoMode) return;
     const unsub = subscribeErpiData(
+      user.uid,
       (remoteData) => {
         if (remoteData && remoteData.settings) {
           const synced: ErpiDatabase = {
@@ -285,8 +327,17 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             orders: remoteData.orders || [],
             logs: remoteData.logs || [],
             settings: remoteData.settings,
+            securityConfig: remoteData.securityConfig,
           };
           setRealDb(synced);
+          if (remoteData.securityConfig) {
+            const mergedSec: SecurityConfig = {
+              ...createDefaultSecurityConfig(),
+              ...remoteData.securityConfig,
+            };
+            setSecurityConfig(mergedSec);
+            saveSecurityConfigLocal(user.uid, mergedSec);
+          }
           try {
             localStorage.setItem(getRealStorageKey(user.uid), JSON.stringify(synced));
           } catch {
@@ -301,10 +352,12 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsub;
   }, [user, isDemoMode, showToast]);
 
-  // Auto-lock after N minutes of inactivity (default 5 minutes)
+  // Auto-lock after N minutes of inactivity (0 = disabled)
   useEffect(() => {
     if (!isUnlocked) return;
-    const timeoutMs = Math.max(1, db.settings.autoLockMinutes || 5) * 60 * 1000;
+    const minutes = securityConfig.autoLockMinutes;
+    if (minutes === 0) return;
+    const timeoutMs = Math.max(1, minutes || 5) * 60 * 1000;
 
     const resetIdleTimer = () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
@@ -321,7 +374,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
     };
-  }, [isUnlocked, db.settings.autoLockMinutes]);
+  }, [isUnlocked, securityConfig.autoLockMinutes]);
 
   const actorName = isDemoMode ? 'Chủ sở hữu (Demo)' : user?.email || 'Chủ sở hữu';
 
@@ -351,25 +404,114 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const verifyPin = useCallback(
     async (pin: string): Promise<boolean> => {
-      const stored = db.settings.pinHash || `plain:${DEFAULT_DEMO_PIN}`;
-      if (stored.startsWith('plain:')) {
-        return pin === stored.slice(6);
+      const result = await verifyLayer2Passcode(securityConfig, pin);
+      if (result.nextConfig !== securityConfig) {
+        await persistSecurityConfig(result.nextConfig);
       }
-      const hashed = await hashPin(pin);
-      return hashed === stored;
+      return result.ok;
     },
-    [db.settings.pinHash]
+    [securityConfig, persistSecurityConfig]
   );
 
   const unlockApp = useCallback(
     async (pin: string): Promise<boolean> => {
-      const ok = await verifyPin(pin);
-      if (ok) {
+      const result = await verifyLayer2Passcode(securityConfig, pin);
+      if (result.nextConfig !== securityConfig) {
+        await persistSecurityConfig(result.nextConfig);
+      }
+      if (result.ok) {
         setIsUnlocked(true);
       }
-      return ok;
+      return result.ok;
     },
-    [verifyPin]
+    [securityConfig, persistSecurityConfig]
+  );
+
+  const unlockWithBiometric = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!securityConfig.biometricEnabled) {
+      return { ok: false, error: 'Chưa bật mở khóa vân tay.' };
+    }
+    const res = await verifyBiometric(securityConfig.biometricCredentialId);
+    if (res.ok) {
+      const resetSec: SecurityConfig = {
+        ...securityConfig,
+        failedAttempts: 0,
+        lockoutUntil: 0,
+      };
+      await persistSecurityConfig(resetSec);
+      setIsUnlocked(true);
+    }
+    return res;
+  }, [securityConfig, persistSecurityConfig]);
+
+  const toggleBiometric = useCallback(
+    async (enable: boolean): Promise<{ ok: boolean; error?: string }> => {
+      if (!enable) {
+        const nextSec: SecurityConfig = {
+          ...securityConfig,
+          biometricEnabled: false,
+          biometricCredentialId: '',
+        };
+        await persistSecurityConfig(nextSec);
+        showToast('Đã tắt mở khóa nhanh bằng vân tay.', 'info');
+        return { ok: true };
+      }
+
+      const res = await enrollBiometric(user?.uid || 'local', user?.email || db.settings.shopName);
+      if (!res.ok) {
+        showToast(res.error || 'Không thể bật vân tay trên thiết bị này.', 'error');
+        return res;
+      }
+
+      const nextSec: SecurityConfig = {
+        ...securityConfig,
+        biometricEnabled: true,
+        biometricCredentialId: res.credentialId || '',
+      };
+      await persistSecurityConfig(nextSec);
+      showToast('Đã kích hoạt mở khóa nhanh bằng vân tay!');
+      return { ok: true };
+    },
+    [securityConfig, persistSecurityConfig, user, db.settings.shopName, showToast]
+  );
+
+  const updateLayer2Security = useCallback(
+    async (mode: PasscodeMode, newPasscode: string, reason: string) => {
+      const nextSec = await createUpdatedPasscodeConfig(securityConfig, mode, newPasscode);
+      await persistSecurityConfig(nextSec);
+      const newHash = await hashPin(newPasscode);
+      const log = makeLog(
+        'SECURITY',
+        'settings',
+        'layer2_passcode',
+        `Cập nhật bảo mật Lớp 2 (${mode})`,
+        reason
+      );
+      await persistDb({
+        ...db,
+        settings: { ...db.settings, pinHash: newHash },
+        logs: [log, ...db.logs].slice(0, 500),
+      });
+      showToast('Đã cập nhật mật mã Lớp 2 (băm SHA-256 + Salt) thành công.');
+    },
+    [securityConfig, persistSecurityConfig, db, makeLog, persistDb, showToast]
+  );
+
+  const updateAutoLockMinutes = useCallback(
+    async (minutes: number) => {
+      const nextSec: SecurityConfig = { ...securityConfig, autoLockMinutes: minutes };
+      await persistSecurityConfig(nextSec);
+      await persistDb({
+        ...db,
+        settings: { ...db.settings, autoLockMinutes: minutes },
+      });
+      showToast(
+        minutes === 0
+          ? 'Đã tắt tự động khóa màn hình.'
+          : `Đã đặt tự động khóa sau ${minutes} phút.`
+      );
+    },
+    [securityConfig, persistSecurityConfig, db, persistDb, showToast]
   );
 
   const lockApp = useCallback(() => {
@@ -378,16 +520,9 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updatePin = useCallback(
     async (newPin: string, reason: string) => {
-      const newHash = await hashPin(newPin);
-      const log = makeLog('SECURITY', 'settings', 'pin', 'Đổi mã PIN / Mật khẩu mở app', reason);
-      await persistDb({
-        ...db,
-        settings: { ...db.settings, pinHash: newHash },
-        logs: [log, ...db.logs].slice(0, 500),
-      });
-      showToast('Đã cập nhật mã PIN bảo mật thành công.');
+      await updateLayer2Security(securityConfig.passcodeMode, newPin, reason);
     },
-    [db, makeLog, persistDb, showToast]
+    [updateLayer2Security, securityConfig.passcodeMode]
   );
 
   const loginGoogle = useCallback(async () => {
@@ -400,6 +535,34 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw err;
     }
   }, [showToast]);
+
+  const loginWithEmail = useCallback(
+    async (email: string, password: string) => {
+      try {
+        await firebaseSignInWithEmail(email, password);
+        setIsDemoMode(false);
+        showToast('Đăng nhập bằng Email thành công.');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Đăng nhập Email thất bại', 'error');
+        throw err;
+      }
+    },
+    [showToast]
+  );
+
+  const registerWithEmail = useCallback(
+    async (email: string, password: string) => {
+      try {
+        await firebaseRegisterWithEmail(email, password);
+        setIsDemoMode(false);
+        showToast('Đã tạo tài khoản và đồng bộ đám mây thành công.');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Đăng ký tài khoản thất bại', 'error');
+        throw err;
+      }
+    },
+    [showToast]
+  );
 
   const logoutGoogle = useCallback(async () => {
     await signOutGoogle();
@@ -1109,13 +1272,20 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authLoading,
         isDemoMode,
         isUnlocked,
+        securityConfig,
         toast,
         showToast,
         loginGoogle,
+        loginWithEmail,
+        registerWithEmail,
         logoutGoogle,
         enterDemoMode,
         exitDemoMode,
         unlockApp,
+        unlockWithBiometric,
+        toggleBiometric,
+        updateLayer2Security,
+        updateAutoLockMinutes,
         verifyPin,
         lockApp,
         updatePin,

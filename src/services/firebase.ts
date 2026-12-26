@@ -3,6 +3,10 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   User,
@@ -19,6 +23,7 @@ import {
   serverTimestamp,
 } from 'firebase/database';
 import { ErpiDatabase, PublicWarrantyRecord } from '../types/erpi';
+import { SecurityConfig } from '../security/lockLayer2';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
@@ -45,6 +50,15 @@ if (isFirebaseConfigured) {
   auth = getAuth(app);
   db = getDatabase(app);
   goOnline(db);
+  getRedirectResult(auth).catch(() => {});
+}
+
+async function enforceOwnerEmailIfConfigured(user: User): Promise<User> {
+  if (OWNER_EMAIL && user.email?.toLowerCase() !== OWNER_EMAIL) {
+    if (auth) await signOut(auth);
+    throw new Error(`Tài khoản ${user.email} không có quyền truy cập hệ thống ERPi.`);
+  }
+  return user;
 }
 
 export function subscribeAuth(callback: (user: User | null) => void): () => void {
@@ -57,16 +71,37 @@ export function subscribeAuth(callback: (user: User | null) => void): () => void
 
 export async function signInWithGoogle(): Promise<User> {
   if (!auth) {
-    throw new Error('Firebase chưa được cấu hình. Đang sử dụng Chế độ Kiểm thử (Mock Data).');
+    throw new Error('Firebase chưa được cấu hình. Đang dùng lưu trữ cục bộ.');
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
-  if (OWNER_EMAIL && result.user.email?.toLowerCase() !== OWNER_EMAIL) {
-    await signOut(auth);
-    throw new Error(`Tài khoản ${result.user.email} không có quyền truy cập hệ thống ERPi.`);
+  try {
+    const result = await signInWithPopup(auth, provider);
+    return enforceOwnerEmailIfConfigured(result.user);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, provider);
+      throw new Error('Đang chuyển hướng sang trang đăng nhập Google...');
+    }
+    throw err;
   }
-  return result.user;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  if (!auth) {
+    throw new Error('Firebase chưa được cấu hình.');
+  }
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return enforceOwnerEmailIfConfigured(result.user);
+}
+
+export async function registerWithEmail(email: string, password: string): Promise<User> {
+  if (!auth) {
+    throw new Error('Firebase chưa được cấu hình.');
+  }
+  const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  return enforceOwnerEmailIfConfigured(result.user);
 }
 
 export async function signOutGoogle(): Promise<void> {
@@ -75,11 +110,12 @@ export async function signOutGoogle(): Promise<void> {
 }
 
 export function subscribeErpiData(
+  uid: string,
   onData: (data: ErpiDatabase | null) => void,
   onError?: (err: Error) => void
 ): () => void {
-  if (!db) return () => {};
-  const rootRef = ref(db, 'erpi_private');
+  if (!db || !uid) return () => {};
+  const rootRef = ref(db, `erpi_private/${uid}`);
   return onValue(
     rootRef,
     (snapshot) => {
@@ -91,9 +127,17 @@ export function subscribeErpiData(
   );
 }
 
-export async function saveFullErpiData(data: ErpiDatabase): Promise<void> {
-  if (!db) return;
-  await set(ref(db, 'erpi_private'), data);
+export async function saveFullErpiData(uid: string, data: ErpiDatabase): Promise<void> {
+  if (!db || !uid) return;
+  await set(ref(db, `erpi_private/${uid}`), data);
+}
+
+export async function saveSecurityConfigRemote(
+  uid: string,
+  securityConfig: SecurityConfig
+): Promise<void> {
+  if (!db || !uid) return;
+  await set(ref(db, `erpi_private/${uid}/securityConfig`), securityConfig);
 }
 
 /**
@@ -111,7 +155,7 @@ export async function runStockTransaction(
     const cur = typeof currentVal === 'number' ? currentVal : 0;
     const next = cur + delta;
     if (next < 0) {
-      return; // Hủy giao dịch nếu tồn kho âm
+      return;
     }
     return next;
   });
