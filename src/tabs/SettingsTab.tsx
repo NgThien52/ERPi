@@ -497,7 +497,7 @@ export const SettingsTab: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold bg-white"
                   >
                     <option value="PIN_4">
-                      1. Mã PIN 4 số tiêu chuẩn (Tự mở ngay khi đủ 4 số)
+                      1. Mã PIN 4 số tiêu chuẩn (Xác nhận bằng nút Mở khóa)
                     </option>
                     <option value="DECOY_4_TO_9">
                       2. Mật mã đánh lừa độ dài (Hiển thị giả 4 số, đặt thật 4–9 số)

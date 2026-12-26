@@ -90,7 +90,7 @@ export const LockScreen: React.FC = () => {
     }
   };
 
-  const handleDigit = async (digit: string) => {
+  const handleDigit = (digit: string) => {
     if (busy || lockoutRemainingSec > 0) return;
     const maxLen = mode === 'PIN_4' ? 4 : mode === 'DECOY_4_TO_9' ? 9 : 32;
     if (passcode.length >= maxLen) return;
@@ -98,11 +98,6 @@ export const LockScreen: React.FC = () => {
     const next = passcode + digit;
     setPasscode(next);
     setError('');
-
-    // Only auto-submit on 4th digit in standard PIN_4 mode (never in DECOY_4_TO_9!)
-    if (mode === 'PIN_4' && next.length === 4) {
-      await attemptUnlock(next);
-    }
   };
 
   const handleBackspace = () => {
@@ -110,9 +105,11 @@ export const LockScreen: React.FC = () => {
     setError('');
   };
 
+  const isSubmitReady = passcode.length >= 4;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!passcode || busy || lockoutRemainingSec > 0) return;
+    if (!isSubmitReady || busy || lockoutRemainingSec > 0) return;
     await attemptUnlock(passcode);
   };
 
@@ -293,9 +290,6 @@ export const LockScreen: React.FC = () => {
                     const trimmed = digitsOnly.slice(0, maxLen);
                     setPasscode(trimmed);
                     setError('');
-                    if (mode === 'PIN_4' && trimmed.length === 4) {
-                      void attemptUnlock(trimmed);
-                    }
                   }}
                   placeholder="Nhập mã PIN..."
                   autoFocus
@@ -360,8 +354,12 @@ export const LockScreen: React.FC = () => {
 
             <button
               type="submit"
-              disabled={busy || passcode.length === 0 || lockoutRemainingSec > 0}
-              className="w-full py-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white font-semibold transition"
+              disabled={busy || !isSubmitReady || lockoutRemainingSec > 0}
+              className={`w-full py-3 rounded-xl font-semibold transition ${
+                isSubmitReady && !busy && lockoutRemainingSec === 0
+                  ? 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-[#F8FAFC] shadow-sm'
+                  : 'bg-[#7FB5D5] text-[#F8FAFC] opacity-65 cursor-not-allowed'
+              }`}
             >
               {busy ? 'Đang xác thực...' : 'Mở khóa hệ thống'}
             </button>
