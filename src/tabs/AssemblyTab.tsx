@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Wrench,
   Plus,
   Trash2,
-  QrCode,
   Layers,
   CheckCircle2,
   BookmarkCheck,
@@ -12,7 +11,6 @@ import {
 import { useErpi } from '../context/ErpiContext';
 import { AssemblyComponentUsed, FinishedGood } from '../types/erpi';
 import { formatDateVN, formatNumber, formatVND, generateBatchCode } from '../utils/format';
-import { WarrantyLabelModal } from '../components/WarrantyLabelModal';
 import { PinAuditModal } from '../components/PinAuditModal';
 
 interface BomRowDraft {
@@ -38,19 +36,12 @@ export const AssemblyTab: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [flatFee, setFlatFee] = useState(15000);
   const [suggestedPrice, setSuggestedPrice] = useState(395000);
-  const [warrantyMonths, setWarrantyMonths] = useState(
-    db.settings.defaultWarrantyMonths ?? 6
-  );
-
-  useEffect(() => {
-    setWarrantyMonths(db.settings.defaultWarrantyMonths ?? 6);
-  }, [db.settings.defaultWarrantyMonths]);
+  const [warrantyMonths, setWarrantyMonths] = useState(6);
   const [note, setNote] = useState('');
   const [rows, setRows] = useState<BomRowDraft[]>(() =>
     fifoBatches[0] ? [{ id: 'row_1', batchId: fifoBatches[0].id, qty: 1 }] : []
   );
 
-  const [labelTarget, setLabelTarget] = useState<FinishedGood | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FinishedGood | null>(null);
 
   const applyTemplate = (templateId: string) => {
@@ -163,7 +154,7 @@ export const AssemblyTab: React.FC = () => {
       return;
     }
     try {
-      const created = await createAssembly({
+      await createAssembly({
         name: productName.trim(),
         skuPrefix: skuPrefix.trim() || 'TP',
         quantity: Math.max(1, Number(quantity) || 1),
@@ -173,7 +164,6 @@ export const AssemblyTab: React.FC = () => {
         warrantyMonths: Number(warrantyMonths) || 0,
         note,
       });
-      setLabelTarget(created);
       setNote('');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Lỗi xuất xưởng.', 'error');
@@ -459,7 +449,7 @@ export const AssemblyTab: React.FC = () => {
               className="px-5 py-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Xuất xưởng & Tạo QR
+              Xác nhận Xuất xưởng
             </button>
           </div>
         </form>
@@ -467,7 +457,7 @@ export const AssemblyTab: React.FC = () => {
         {/* RIGHT: RECENT FINISHED GOODS */}
         <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3 h-fit">
           <h2 className="font-bold text-[#0F172A] lg:text-[19px]">
-            Lịch sử xuất xưởng & Tem QR
+            Lịch sử xuất xưởng
           </h2>
           <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto pr-1">
             {db.finishedGoods.filter((fg) => !fg.deleted).length === 0 ? (
@@ -487,14 +477,6 @@ export const AssemblyTab: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setLabelTarget(fg)}
-                        className="p-1.5 rounded-lg bg-sky-50 text-[#0284C7] hover:bg-sky-100"
-                        title="In tem QR 75x100mm"
-                      >
-                        <QrCode className="w-4 h-4" />
-                      </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(fg)}
@@ -518,16 +500,6 @@ export const AssemblyTab: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <WarrantyLabelModal
-        item={labelTarget}
-        shopName={db.settings.shopName}
-        shopPhone={db.settings.shopPhone}
-        labelSize={db.settings.qrLabelSize}
-        showHotline={db.settings.qrShowHotline}
-        showWarranty={db.settings.qrShowWarranty}
-        onClose={() => setLabelTarget(null)}
-      />
 
       <PinAuditModal
         open={Boolean(deleteTarget)}

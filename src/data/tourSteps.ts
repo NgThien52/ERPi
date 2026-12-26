@@ -96,9 +96,9 @@ export const PRODUCT_TOUR_STEPS: TourStep[] = [
     targetSelector: "[data-tour='btn-export-qr']",
     stepNumber: 7,
     totalSteps: 10,
-    title: 'Xuất xưởng & Tạo tem bảo hành QR',
+    title: 'Xác nhận Xuất xưởng',
     description:
-      'Khi bấm Xuất xưởng, hệ thống tự động trừ tồn kho từng lô linh kiện thành phần, cộng tồn thành phẩm và sinh mã QR truy xuất bảo hành.',
+      'Khi bấm Xác nhận Xuất xưởng, hệ thống tự động trừ tồn kho từng lô linh kiện thành phần và cộng tồn thành phẩm vào kho.',
     placement: 'top',
     highlightPadding: 8,
   },

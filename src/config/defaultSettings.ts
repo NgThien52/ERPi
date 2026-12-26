@@ -12,14 +12,7 @@ export function createDefaultSettings(): AppSettings {
     shopPhone: '',
     shopAddress: '',
     githubRepo: import.meta.env.VITE_GITHUB_REPO || 'NgThien52/ERPi',
-    defaultLowStockThreshold: 3,
-    defaultWarrantyMonths: 6,
-    defaultShippingCarrier: 'SPX',
-    defaultShippingFee: 0,
     orderCodePrefix: 'DH',
     lotCodePrefix: 'LO',
-    qrLabelSize: '50x30',
-    qrShowHotline: true,
-    qrShowWarranty: true,
   };
 }

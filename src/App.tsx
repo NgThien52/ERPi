@@ -45,6 +45,7 @@ export const App: React.FC = () => {
     user,
     isOnline,
     offlineQueueCount,
+    enterDemoMode,
     exitDemoMode,
     resetDemoData,
     lockApp,
@@ -158,14 +159,14 @@ export const App: React.FC = () => {
               <span
                 className={`font-bold ${
                   isDemoMode
-                    ? 'text-amber-600'
+                    ? 'text-[#B45309]'
                     : isFirebaseReady && user
                       ? 'text-[#16A34A]'
                       : 'text-[#0284C7]'
                 }`}
               >
                 {isDemoMode
-                  ? 'Chế độ Demo'
+                  ? 'Đang xem Dữ liệu mẫu (Demo)'
                   : isFirebaseReady && user
                     ? 'Dữ liệu thực • Đã đồng bộ'
                     : 'Dữ liệu thực (Cục bộ)'}
@@ -175,10 +176,32 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowUserGuide(true)}
-            className="w-full py-2 px-3.5 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition"
+            className="w-full py-2.5 px-3.5 rounded-[10px] border border-[#BFC9D6] bg-[#EDF1F6] hover:bg-slate-200/70 text-[#1E293B] text-[14px] font-semibold flex items-center justify-center gap-2 transition"
           >
-            <BookOpen className="w-4 h-4 text-[#0284C7]" />
+            <BookOpen className="w-4 h-4 text-[#0369A1]" />
             Hướng dẫn sử dụng
+          </button>
+          <button
+            type="button"
+            onClick={isDemoMode ? exitDemoMode : enterDemoMode}
+            title="Chế độ thử nghiệm tách biệt hoàn toàn, không ảnh hưởng dữ liệu thật"
+            className={`w-full py-2.5 px-3.5 rounded-[10px] text-[14px] font-semibold flex items-center justify-center gap-2 transition ${
+              isDemoMode
+                ? 'bg-[#B45309] hover:bg-amber-800 text-[#F8FAFC] shadow-xs'
+                : 'border border-[#BFC9D6] bg-[#EDF1F6] hover:bg-slate-200/70 text-[#0369A1]'
+            }`}
+          >
+            {isDemoMode ? (
+              <>
+                <LogOut className="w-4 h-4" />
+                Thoát Chế độ Demo
+              </>
+            ) : (
+              <>
+                <FlaskConical className="w-4 h-4" />
+                Bật Chế độ Demo
+              </>
+            )}
           </button>
           <button
             type="button"
@@ -293,7 +316,7 @@ export const App: React.FC = () => {
           )}
           {activeTab === 'assembly' && <AssemblyTab />}
           {activeTab === 'orders' && <OrdersTab />}
-          {activeTab === 'settings' && <SettingsTab onOpenGuide={() => setShowUserGuide(true)} />}
+          {activeTab === 'settings' && <SettingsTab />}
         </main>
       </div>
 

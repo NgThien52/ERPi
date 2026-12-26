@@ -161,6 +161,7 @@ export interface SalesOrder {
   carrier: CarrierType;
   trackingCode: string;
   status: OrderStatus;
+  warrantyMonths?: number;
   warrantyExpiry?: string; // ISO string hạn bảo hành cao nhất trong đơn
   note?: string;
   updatedAt?: number;
@@ -196,16 +197,8 @@ export interface AppSettings {
   shopAddress: string;
   nttStoreLastSync?: string;
   githubRepo: string;
-  // Operational defaults
-  defaultLowStockThreshold: number;
-  defaultWarrantyMonths: number;
-  defaultShippingCarrier: CarrierType;
-  defaultShippingFee: number;
   orderCodePrefix: string;
   lotCodePrefix: string;
-  qrLabelSize: '50x30' | '40x30' | 'A6';
-  qrShowHotline: boolean;
-  qrShowWarranty: boolean;
 }
 
 export interface ErpiDatabase {

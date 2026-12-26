@@ -166,6 +166,7 @@ interface ErpiContextValue {
     carrier: SalesOrder['carrier'];
     trackingCode: string;
     status: SalesOrder['status'];
+    warrantyMonths?: number;
     note?: string;
   }) => Promise<SalesOrder>;
   updateOrder: (
@@ -1541,8 +1542,11 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const netProfit = netGoods - totalCogs;
     const profitMarginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(2)) : 0;
 
-    const maxWarranty = input.items.reduce((max, i) => Math.max(max, i.warrantyMonths || 0), 0);
-    const warrantyExpiry = maxWarranty > 0 ? addMonthsISO(now.toISOString(), maxWarranty) : undefined;
+    const maxItemWarranty = input.items.reduce((max, i) => Math.max(max, i.warrantyMonths || 0), 0);
+    const effectiveWarranty =
+      input.warrantyMonths !== undefined ? Math.max(0, input.warrantyMonths) : maxItemWarranty;
+    const warrantyExpiry =
+      effectiveWarranty > 0 ? addMonthsISO(now.toISOString(), effectiveWarranty) : undefined;
 
     const order: SalesOrder = {
       id: generateId('ord'),
@@ -1562,6 +1566,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       carrier: input.carrier,
       trackingCode: input.trackingCode.trim(),
       status: input.status,
+      warrantyMonths: effectiveWarranty,
       warrantyExpiry,
       note: input.note?.trim() || undefined,
       updatedAt: now.getTime(),

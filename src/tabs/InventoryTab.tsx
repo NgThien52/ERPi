@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Pencil,
   Trash2,
-  QrCode,
   X,
   FileSpreadsheet,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ import { DeliveryIssue, FinishedGood, InventoryBatch } from '../types/erpi';
 import { formatDateVN, formatNumber, formatVND, generateBatchCode } from '../utils/format';
 import { exportFullErpiExcel } from '../utils/excelExporter';
 import { PinAuditModal } from '../components/PinAuditModal';
-import { WarrantyLabelModal } from '../components/WarrantyLabelModal';
 
 const DELIVERY_ISSUES: DeliveryIssue[] = [
   'Thiếu hàng',
@@ -82,7 +80,6 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const [deleteBatchTarget, setDeleteBatchTarget] = useState<InventoryBatch | null>(null);
   const [deleteOverheadId, setDeleteOverheadId] = useState<string | null>(null);
 
-  const [labelTarget, setLabelTarget] = useState<FinishedGood | null>(null);
   const [editFg, setEditFg] = useState<FinishedGood | null>(null);
   const [editFgQty, setEditFgQty] = useState('');
   const [editFgPrice, setEditFgPrice] = useState('');
@@ -629,14 +626,6 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setLabelTarget(fg)}
-                            className="p-1.5 rounded-lg text-[#0284C7] hover:bg-sky-50"
-                            title="Xem & In tem QR bảo hành 75x100mm"
-                          >
-                            <QrCode className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => {
                               setEditFg(fg);
                               setEditFgQty(String(fg.remainingQty));
@@ -1013,13 +1002,6 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         onConfirm={async (reason) => {
           if (deleteFgTarget) await deleteFinishedGood(deleteFgTarget.id, reason, true);
         }}
-      />
-
-      <WarrantyLabelModal
-        item={labelTarget}
-        shopName={db.settings.shopName}
-        shopPhone={db.settings.shopPhone}
-        onClose={() => setLabelTarget(null)}
       />
     </div>
   );

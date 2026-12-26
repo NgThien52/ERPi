@@ -77,6 +77,7 @@ export function buildTwoWaySyncPayload(db: ErpiDatabase): TwoWaySyncPayload {
         totalCod: o.totalCollect,
         cogs: o.totalCogs,
         netProfit: o.netProfit,
+        Thoi_Han_Bao_Hanh: o.warrantyMonths ?? 0,
         note: o.note || '',
       })),
     },

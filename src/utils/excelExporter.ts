@@ -153,6 +153,7 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
           'Tổng thu COD (VNĐ)': o.totalCollect,
           'Giá vốn (VNĐ)': o.totalCogs,
           'Lãi ròng (VNĐ)': o.netProfit,
+          'Thời hạn bảo hành (tháng)': o.warrantyMonths ?? 0,
           'Trạng thái':
             o.status === 'completed'
               ? 'Hoàn thành'
@@ -176,6 +177,7 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
             'Tổng thu COD (VNĐ)': 0,
             'Giá vốn (VNĐ)': 0,
             'Lãi ròng (VNĐ)': 0,
+            'Thời hạn bảo hành (tháng)': 0,
             'Trạng thái': '',
           },
         ];

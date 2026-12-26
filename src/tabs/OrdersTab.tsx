@@ -34,16 +34,10 @@ export const OrdersTab: React.FC = () => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [carrier, setCarrier] = useState<CarrierType>(
-    db.settings.defaultShippingCarrier || 'SPX'
-  );
+  const [carrier, setCarrier] = useState<CarrierType>('SPX');
   const [trackingCode, setTrackingCode] = useState('');
-  const [shippingFee, setShippingFee] = useState(db.settings.defaultShippingFee ?? 0);
-
-  useEffect(() => {
-    setCarrier(db.settings.defaultShippingCarrier || 'SPX');
-    setShippingFee(db.settings.defaultShippingFee ?? 0);
-  }, [db.settings.defaultShippingCarrier, db.settings.defaultShippingFee]);
+  const [shippingFee, setShippingFee] = useState(30000);
+  const [warrantyMonths, setWarrantyMonths] = useState(6);
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
 
@@ -221,6 +215,7 @@ export const OrdersTab: React.FC = () => {
         carrier,
         trackingCode,
         status: carrier === 'Trực tiếp' ? 'completed' : 'shipping',
+        warrantyMonths,
         note,
       });
       setCart([]);
@@ -546,8 +541,8 @@ export const OrdersTab: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Mã vận đơn</label>
                 <input
                   type="text"
@@ -557,7 +552,7 @@ export const OrdersTab: React.FC = () => {
                   className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] text-xs font-mono"
                 />
               </div>
-              <div>
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Phí ship thu hộ
                 </label>
@@ -569,7 +564,7 @@ export const OrdersTab: React.FC = () => {
                   className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-right"
                 />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Giảm giá</label>
                 <input
                   type="number"
@@ -578,6 +573,38 @@ export const OrdersTab: React.FC = () => {
                   onChange={(e) => setDiscount(Number(e.target.value) || 0)}
                   className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-right"
                 />
+              </div>
+              <div className="col-span-2 sm:col-span-4">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Thời hạn bảo hành
+                </label>
+                <div className="flex gap-1">
+                  <select
+                    value={[0, 1, 3, 6, 12].includes(warrantyMonths) ? String(warrantyMonths) : 'custom'}
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') {
+                        setWarrantyMonths(Number(e.target.value));
+                      }
+                    }}
+                    className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                  >
+                    <option value="0">Không BH (0 tháng)</option>
+                    <option value="1">1 tháng</option>
+                    <option value="3">3 tháng</option>
+                    <option value="6">6 tháng</option>
+                    <option value="12">12 tháng</option>
+                    <option value="custom">Tự nhập</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={warrantyMonths}
+                    onChange={(e) => setWarrantyMonths(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-14 px-2 py-2 rounded-xl border border-[#E2E8F0] text-xs font-bold text-center"
+                    title="Số tháng bảo hành"
+                  />
+                </div>
               </div>
             </div>
 
@@ -730,10 +757,10 @@ export const OrdersTab: React.FC = () => {
                             </div>
                           ))}
                         </div>
-                        {o.warrantyExpiry && (
-                          <div className="text-[10px] text-slate-400 mt-1">
-                            Hạn BH: {formatDateVN(o.warrantyExpiry)}
-                          </div>
+                        {(o.warrantyMonths !== undefined ? o.warrantyMonths > 0 : Boolean(o.warrantyExpiry)) && (
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-sky-50 text-[#0369A1] text-[10px] font-bold">
+                            BH {o.warrantyMonths || 0} tháng{o.warrantyExpiry ? ` (đến ${formatDateVN(o.warrantyExpiry)})` : ''}
+                          </span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">

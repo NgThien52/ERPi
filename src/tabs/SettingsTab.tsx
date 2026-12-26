@@ -14,8 +14,6 @@ import {
   KeyRound,
   RotateCcw,
   BookOpen,
-  FlaskConical,
-  LogOut,
   Fingerprint,
   Lock,
   Copy,
@@ -36,15 +34,11 @@ import { exportFullErpiExcel } from '../utils/excelExporter';
 import appsScriptCode from '../../docs/GoogleAppsScript_Sync.gs?raw';
 import { checkAndApplyOtaUpdate } from '../services/otaUpdater';
 import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
-import { CarrierType, ErpiDatabase } from '../types/erpi';
+import { ErpiDatabase } from '../types/erpi';
 import { PinAuditModal } from '../components/PinAuditModal';
 import pkg from '../../package.json';
 
-interface SettingsTabProps {
-  onOpenGuide?: () => void;
-}
-
-export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
+export const SettingsTab: React.FC = () => {
   const {
     db,
     isFirebaseReady,
@@ -53,8 +47,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     securityConfig,
     loginGoogle,
     logoutGoogle,
-    enterDemoMode,
-    exitDemoMode,
     updateSettings,
     updateLayer2Security,
     updateAutoLockMinutes,
@@ -88,27 +80,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const [shopName, setShopName] = useState(db.settings.shopName);
   const [industry, setIndustry] = useState(db.settings.industry || '');
   const [shopPhone, setShopPhone] = useState(db.settings.shopPhone);
-  const [defaultLowStockThreshold, setDefaultLowStockThreshold] = useState(
-    String(db.settings.defaultLowStockThreshold ?? 3)
-  );
-  const [defaultWarrantyMonths, setDefaultWarrantyMonths] = useState(
-    String(db.settings.defaultWarrantyMonths ?? 6)
-  );
-  const [defaultShippingCarrier, setDefaultShippingCarrier] = useState<CarrierType>(
-    db.settings.defaultShippingCarrier || 'SPX'
-  );
-  const [defaultShippingFee, setDefaultShippingFee] = useState(
-    String(db.settings.defaultShippingFee ?? 0)
-  );
   const [orderCodePrefix, setOrderCodePrefix] = useState(db.settings.orderCodePrefix || 'DH');
   const [lotCodePrefix, setLotCodePrefix] = useState(db.settings.lotCodePrefix || 'LO');
-  const [qrLabelSize, setQrLabelSize] = useState<'50x30' | '40x30' | 'A6'>(
-    db.settings.qrLabelSize || '50x30'
-  );
-  const [qrShowHotline, setQrShowHotline] = useState(db.settings.qrShowHotline ?? true);
-  const [qrShowWarranty, setQrShowWarranty] = useState(db.settings.qrShowWarranty ?? true);
   const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
-  const [twoWaySync, setTwoWaySync] = useState(Boolean(db.settings.googleSheetsTwoWaySync));
   const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
 
@@ -116,17 +90,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
     setShopName(db.settings.shopName);
     setIndustry(db.settings.industry || '');
     setShopPhone(db.settings.shopPhone);
-    setDefaultLowStockThreshold(String(db.settings.defaultLowStockThreshold ?? 3));
-    setDefaultWarrantyMonths(String(db.settings.defaultWarrantyMonths ?? 6));
-    setDefaultShippingCarrier(db.settings.defaultShippingCarrier || 'SPX');
-    setDefaultShippingFee(String(db.settings.defaultShippingFee ?? 0));
     setOrderCodePrefix(db.settings.orderCodePrefix || 'DH');
     setLotCodePrefix(db.settings.lotCodePrefix || 'LO');
-    setQrLabelSize(db.settings.qrLabelSize || '50x30');
-    setQrShowHotline(db.settings.qrShowHotline ?? true);
-    setQrShowWarranty(db.settings.qrShowWarranty ?? true);
     setWebhookUrl(db.settings.googleSheetsWebhookUrl);
-    setTwoWaySync(Boolean(db.settings.googleSheetsTwoWaySync));
     setGithubRepo(db.settings.githubRepo);
   }, [db.settings]);
 
@@ -155,7 +121,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
   const [newProdBaseUnit, setNewProdBaseUnit] = useState('cái');
   const [newProdBuyUnit, setNewProdBuyUnit] = useState('cái');
   const [newProdConv, setNewProdConv] = useState('1');
-  const [newProdLow, setNewProdLow] = useState(String(db.settings.defaultLowStockThreshold ?? 3));
+  const [newProdLow, setNewProdLow] = useState('3');
   const [newProdPrice, setNewProdPrice] = useState('100000');
 
   // Restore JSON modal
@@ -168,19 +134,36 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
       shopName: shopName.trim() || 'ERPi',
       industry: industry.trim(),
       shopPhone: shopPhone.trim(),
-      defaultLowStockThreshold: Math.max(0, Number(defaultLowStockThreshold) || 3),
-      defaultWarrantyMonths: Math.max(0, Number(defaultWarrantyMonths) || 6),
-      defaultShippingCarrier,
-      defaultShippingFee: Math.max(0, Number(defaultShippingFee) || 0),
       orderCodePrefix: orderCodePrefix.trim().toUpperCase() || 'DH',
       lotCodePrefix: lotCodePrefix.trim().toUpperCase() || 'LO',
-      qrLabelSize,
-      qrShowHotline,
-      qrShowWarranty,
       googleSheetsWebhookUrl: webhookUrl.trim(),
-      googleSheetsTwoWaySync: twoWaySync,
       githubRepo: githubRepo.trim(),
     });
+  };
+
+  const handleToggleTwoWaySync = async () => {
+    const isCurrentlyOn = Boolean(db.settings.googleSheetsTwoWaySync);
+    if (isCurrentlyOn) {
+      await updateSettings(
+        { googleSheetsTwoWaySync: false },
+        'Tắt chế độ tự động Đồng bộ 2 chiều Google Sheets'
+      );
+      showToast('Đã tắt tự động Đồng bộ 2 chiều.', 'info');
+      return;
+    }
+    const url = webhookUrl.trim();
+    if (!url) {
+      showToast('Vui lòng nhập Google Sheets Webhook URL trước khi bật Đồng bộ 2 chiều.', 'error');
+      return;
+    }
+    await updateSettings(
+      {
+        googleSheetsWebhookUrl: url,
+        googleSheetsTwoWaySync: true,
+      },
+      'Bật chế độ tự động Đồng bộ 2 chiều Google Sheets'
+    );
+    await syncSheetsNow();
   };
 
   const handleChangeLayer2Passcode = async (e: React.FormEvent, useBiometricCheck = false) => {
@@ -313,16 +296,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
             onSubmit={handleSaveGeneral}
             className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-5 h-fit"
           >
-            {/* Khối 1: Thông tin Cửa hàng & Mặc định Vận hành */}
+            {/* Khối 1: Thông tin Cửa hàng & Quy tắc Mã */}
             <div className="space-y-3.5">
               <h3 className="font-bold text-[#0F172A]">
-                1. Thông tin Cửa hàng & Mặc định Vận hành
+                1. Thông tin Cửa hàng &amp; Quy tắc Mã
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tên cửa hàng (in trên tem QR)
+                    Tên cửa hàng / Xưởng
                   </label>
                   <input
                     type="text"
@@ -343,6 +326,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Số điện thoại / Zalo hỗ trợ
@@ -354,67 +340,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Thời hạn bảo hành mặc định (tháng)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={120}
-                    value={defaultWarrantyMonths}
-                    onChange={(e) => setDefaultWarrantyMonths(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Ngưỡng cảnh báo hết tồn mặc định
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={defaultLowStockThreshold}
-                    onChange={(e) => setDefaultLowStockThreshold(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Đơn vị vận chuyển ưu tiên
-                  </label>
-                  <select
-                    value={defaultShippingCarrier}
-                    onChange={(e) => setDefaultShippingCarrier(e.target.value as CarrierType)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
-                  >
-                    <option value="SPX">SPX</option>
-                    <option value="GHTK">GHTK</option>
-                    <option value="ViettelPost">ViettelPost</option>
-                    <option value="J&T">J&amp;T</option>
-                    <option value="Grab/Ahamove">Grab/Ahamove</option>
-                    <option value="Trực tiếp">Trực tiếp</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Phí giao hàng mặc định (VNĐ)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={defaultShippingFee}
-                    onChange={(e) => setDefaultShippingFee(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Tiền tố mã đơn hàng
@@ -439,41 +364,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Khổ tem in QR mặc định
-                  </label>
-                  <select
-                    value={qrLabelSize}
-                    onChange={(e) => setQrLabelSize(e.target.value as '50x30' | '40x30' | 'A6')}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
-                  >
-                    <option value="50x30">50×30 mm</option>
-                    <option value="40x30">40×30 mm</option>
-                    <option value="A6">A6</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-semibold text-slate-700">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={qrShowHotline}
-                    onChange={(e) => setQrShowHotline(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0284C7]"
-                  />
-                  In SĐT lên tem QR
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={qrShowWarranty}
-                    onChange={(e) => setQrShowWarranty(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0284C7]"
-                  />
-                  In hạn bảo hành lên tem QR
-                </label>
               </div>
             </div>
 
@@ -510,22 +400,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-slate-50/70 p-3 text-xs">
-                  <label className="inline-flex items-center gap-2 font-semibold text-[#0F172A] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={twoWaySync}
-                      onChange={(e) => setTwoWaySync(e.target.checked)}
-                      className="rounded border-slate-300 text-[#0284C7]"
-                    />
-                    Bật đồng bộ 2 chiều thời gian thực
-                  </label>
-                  {lastSheetsSyncAt && (
-                    <span className="text-[11px] font-semibold text-[#16A34A]">
-                      Vừa đồng bộ xong • {lastSheetsSyncAt}
-                    </span>
-                  )}
-                </div>
+                {lastSheetsSyncAt && (
+                  <div className="text-[11px] font-semibold text-[#0369A1]">
+                    Lần đồng bộ gần nhất • {lastSheetsSyncAt}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -552,11 +431,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void syncSheetsNow()}
-                    className="px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1"
+                    onClick={() => void handleToggleTwoWaySync()}
+                    className={`px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                      db.settings.googleSheetsTwoWaySync
+                        ? 'bg-[#0369A1] hover:bg-[#1E40AF]'
+                        : 'bg-[#1D4ED8] hover:bg-[#1E40AF]'
+                    }`}
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Đồng bộ 2 chiều ngay
+                    <RefreshCw className={`w-3.5 h-3.5 ${db.settings.googleSheetsTwoWaySync ? 'animate-spin' : ''}`} />
+                    {db.settings.googleSheetsTwoWaySync
+                      ? 'Đang bật Đồng bộ 2 chiều (Bấm để tắt)'
+                      : 'Đồng bộ 2 chiều'}
                   </button>
                   <button
                     type="button"
@@ -846,59 +731,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onOpenGuide }) => {
               </div>
             </div>
 
-            {/* User Guide & Demo Mode Controls */}
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-              <div>
-                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                  <FlaskConical className="w-4 h-4 text-amber-500" />
-                  Hướng dẫn sử dụng & Dữ liệu mẫu (Demo)
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Xem lại hướng dẫn 3 bước hoặc chuyển sang Chế độ Demo để thử nghiệm tính năng mà không ảnh hưởng dữ liệu thật.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {onOpenGuide && (
-                  <button
-                    type="button"
-                    onClick={onOpenGuide}
-                    className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-[#0284C7]" />
-                    Xem hướng dẫn sử dụng
-                  </button>
-                )}
-                {!isDemoMode ? (
-                  <button
-                    type="button"
-                    onClick={enterDemoMode}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <FlaskConical className="w-3.5 h-3.5" />
-                    Bật Chế độ Demo
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={resetDemoData}
-                      className="px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Đặt lại dữ liệu mẫu
-                    </button>
-                    <button
-                      type="button"
-                      onClick={exitDemoMode}
-                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      Thoát Demo & Quay về dữ liệu thật
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
             {/* Backup & Restore JSON */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
               <div>
