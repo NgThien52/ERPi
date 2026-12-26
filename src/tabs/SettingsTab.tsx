@@ -31,6 +31,7 @@ import {
   sendGoogleSheetsWebhook,
 } from '../services/exportService';
 import { exportFullErpiExcel } from '../utils/excelExporter';
+import { AUDIT_LOG_POLICY } from '../utils/auditLogger';
 import appsScriptCode from '../../docs/GoogleAppsScript_Sync.gs?raw';
 import { checkAndApplyOtaUpdate } from '../services/otaUpdater';
 import { formatDateTimeVN, formatVND, generateId } from '../utils/format';
@@ -75,6 +76,9 @@ export const SettingsTab: React.FC = () => {
   } = useErpi();
 
   const [section, setSection] = useState<'general' | 'data_sync' | 'catalog' | 'reports' | 'logs'>('general');
+  const [logSearch, setLogSearch] = useState('');
+  const [logModuleFilter, setLogModuleFilter] = useState<'ALL' | 'inbound' | 'overhead' | 'assembly' | 'order' | 'settings'>('ALL');
+  const [logVisibleCount, setLogVisibleCount] = useState(50);
 
   // General settings form
   const [shopName, setShopName] = useState(db.settings.shopName);
@@ -289,7 +293,7 @@ export const SettingsTab: React.FC = () => {
           }`}
         >
           <History className="w-4 h-4" />
-          Audit Logs ({db.logs.length})
+          Audit Logs ({db.logs.length.toLocaleString('vi-VN')} / 2.000)
         </button>
       </div>
 
@@ -1215,46 +1219,137 @@ export const SettingsTab: React.FC = () => {
       )}
 
       {/* SECTION 4: AUDIT TRAIL LOGS */}
-      {section === 'logs' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-              <History className="w-5 h-5 text-[#0284C7]" />
-              Nhật ký Audit Trail (/erpi_private/logs)
-            </h3>
-            <span className="text-xs text-slate-500">Lưu tối đa 500 thao tác gần nhất</span>
-          </div>
-          <div className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
-            {db.logs.map((log) => (
-              <div key={log.id} className="py-3 space-y-1 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                        log.action === 'DELETE'
-                          ? 'bg-red-50 text-[#DC2626]'
-                          : log.action === 'UPDATE'
-                            ? 'bg-amber-50 text-amber-700'
-                            : log.action === 'SECURITY'
-                              ? 'bg-purple-50 text-purple-700'
-                              : 'bg-sky-50 text-[#0284C7]'
-                      }`}
-                    >
-                      {log.action}
-                    </span>
-                    <span className="font-semibold text-[#0F172A]">{log.summary}</span>
+      {section === 'logs' && (() => {
+        const q = logSearch.trim().toLowerCase();
+        const filteredLogs = db.logs.filter((log) => {
+          if (logModuleFilter !== 'ALL' && log.entity !== logModuleFilter) return false;
+          if (!q) return true;
+          return (
+            log.summary.toLowerCase().includes(q) ||
+            log.reason.toLowerCase().includes(q) ||
+            log.actor.toLowerCase().includes(q) ||
+            log.entityId.toLowerCase().includes(q) ||
+            log.action.toLowerCase().includes(q)
+          );
+        });
+        const visibleLogs = filteredLogs.slice(0, logVisibleCount);
+        const usagePercent = Math.min(100, Math.round((db.logs.length / AUDIT_LOG_POLICY.MAX_ENTRIES) * 100));
+
+        return (
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <History className="w-5 h-5 text-[#0284C7]" />
+                  Nhật ký Audit Trail (/erpi_private/logs)
+                </h3>
+                <div className="mt-1.5 flex items-center gap-2.5 text-xs text-slate-500">
+                  <div className="w-36 h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div
+                      className="h-full bg-[#1D4ED8] transition-all"
+                      style={{ width: `${usagePercent}%` }}
+                    />
                   </div>
-                  <span className="text-slate-400">{formatDateTimeVN(log.timestamp)}</span>
-                </div>
-                <div className="text-slate-600">
-                  Lý do: <span className="font-medium text-slate-800">{log.reason}</span> • Bởi:{' '}
-                  <span className="text-slate-500">{log.actor}</span>
+                  <span className="font-mono font-semibold text-slate-700">
+                    {db.logs.length.toLocaleString('vi-VN')} / 2.000 dòng ({usagePercent}%)
+                  </span>
                 </div>
               </div>
-            ))}
+              <span className="text-xs text-slate-500">
+                Lưu tối đa 2.000 thao tác gần nhất (tự động xóa bản cũ nhất khi vượt ngưỡng)
+              </span>
+            </div>
+
+            {/* Tìm kiếm & Lọc theo phân hệ */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="text"
+                value={logSearch}
+                onChange={(e) => {
+                  setLogSearch(e.target.value);
+                  setLogVisibleCount(50);
+                }}
+                placeholder="Tìm nhanh theo nội dung, lý do, mã hoặc người thao tác..."
+                className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'ALL', label: 'Tất cả' },
+                  { id: 'inbound', label: 'Kho vật tư' },
+                  { id: 'assembly', label: 'Lắp ráp BOM' },
+                  { id: 'order', label: 'Đơn hàng' },
+                  { id: 'overhead', label: 'Chi phí' },
+                  { id: 'settings', label: 'Cài đặt & Bảo mật' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setLogModuleFilter(m.id as typeof logModuleFilter);
+                      setLogVisibleCount(50);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      logModuleFilter === m.id
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
+              {visibleLogs.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Không tìm thấy bản ghi nhật ký phù hợp.
+                </p>
+              ) : (
+                visibleLogs.map((log) => (
+                  <div key={log.id} className="py-3 space-y-1 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            log.action === 'DELETE'
+                              ? 'bg-red-50 text-[#DC2626]'
+                              : log.action === 'UPDATE'
+                                ? 'bg-amber-50 text-amber-700'
+                                : log.action === 'SECURITY'
+                                  ? 'bg-purple-50 text-purple-700'
+                                  : 'bg-sky-50 text-[#0284C7]'
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                        <span className="font-semibold text-[#0F172A]">{log.summary}</span>
+                      </div>
+                      <span className="text-slate-400">{formatDateTimeVN(log.timestamp)}</span>
+                    </div>
+                    <div className="text-slate-600">
+                      Lý do: <span className="font-medium text-slate-800">{log.reason}</span> • Bởi:{' '}
+                      <span className="text-slate-500">{log.actor}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {filteredLogs.length > logVisibleCount && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setLogVisibleCount((c) => c + 50)}
+                  className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#1D4ED8] transition"
+                >
+                  Tải thêm 50 dòng cũ hơn (còn {filteredLogs.length - logVisibleCount} dòng)
+                </button>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <PinAuditModal
         open={Boolean(pendingRestore)}

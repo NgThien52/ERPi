@@ -1,4 +1,5 @@
 import { ErpiDatabase } from '../types/erpi';
+import { pruneExcessAuditLogs } from '../utils/auditLogger';
 
 const DB_NAME = 'erpi_persistent_db';
 const DB_VERSION = 1;
@@ -39,10 +40,14 @@ function openErpiIdb(): Promise<IDBDatabase> {
 
 export async function idbSaveDatabase(key: string, data: ErpiDatabase): Promise<void> {
   try {
+    const sanitizedData: ErpiDatabase = {
+      ...data,
+      logs: pruneExcessAuditLogs(data.logs || []),
+    };
     const db = await openErpiIdb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_DATABASES, 'readwrite');
-      tx.objectStore(STORE_DATABASES).put({ key, data, updatedAt: Date.now() });
+      tx.objectStore(STORE_DATABASES).put({ key, data: sanitizedData, updatedAt: Date.now() });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

@@ -19,6 +19,7 @@ import {
 } from '../types/erpi';
 import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
 import { createDefaultSettings } from '../config/defaultSettings';
+import { AUDIT_LOG_POLICY, pruneExcessAuditLogs } from '../utils/auditLogger';
 import {
   initFirebaseLifecycle,
   isFirebaseConfigured,
@@ -303,7 +304,11 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Persist helper (isolated: Demo -> sessionStorage only; Real -> localStorage + Firebase)
   const persistDb = useCallback(
-    async (next: ErpiDatabase) => {
+    async (rawNext: ErpiDatabase) => {
+      const next: ErpiDatabase =
+        rawNext.logs && rawNext.logs.length > AUDIT_LOG_POLICY.MAX_ENTRIES
+          ? { ...rawNext, logs: pruneExcessAuditLogs(rawNext.logs) }
+          : rawNext;
       if (isDemoMode) {
         setDemoDb(next);
         try {
@@ -611,7 +616,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await persistDb({
           ...db,
           batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục lô ${target.batchCode}.`);
         return;
@@ -636,7 +641,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...db,
           batches: nextBatches,
           finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
         return;
@@ -668,7 +673,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batches: nextBatches,
         finishedGoods: nextFg,
         orders: db.orders.map((o) => (o.id === id ? restored : o)),
-        logs: [log, ...db.logs].slice(0, 500),
+        logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
       });
       showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
     },
@@ -882,7 +887,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await persistDb({
           ...db,
           batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục lô ${target.batchCode}.`);
         return;
@@ -907,7 +912,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...db,
           batches: nextBatches,
           finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
         return;
@@ -939,7 +944,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batches: nextBatches,
         finishedGoods: nextFg,
         orders: db.orders.map((o) => (o.id === id ? restored : o)),
-        logs: [log, ...db.logs].slice(0, 500),
+        logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
       });
       showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
     },
@@ -1092,7 +1097,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await persistDb({
         ...db,
         settings: { ...db.settings, pinHash: newHash },
-        logs: [log, ...db.logs].slice(0, 500),
+        logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
       });
       showToast('Đã cập nhật mật mã Lớp 2 (băm SHA-256 + Salt) thành công.');
     },
@@ -1259,7 +1264,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...db,
       suppliers: updatedSuppliers,
       batches: [batch, ...db.batches],
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
 
     if (db.settings.googleSheetsWebhookUrl) {
@@ -1294,7 +1299,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       batches: db.batches.map((b) => (b.id === id ? updated : b)),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã cập nhật lô ${existing.batchCode} và ghi Audit Log.`);
   };
@@ -1314,7 +1319,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       batches: db.batches.map((b) => (b.id === id ? softDeleteRecord(b, reason) : b)),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã chuyển lô ${existing.batchCode} vào Thùng rác (lưu 30 ngày).`);
   };
@@ -1334,7 +1339,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       overheads: [item, ...db.overheads],
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     if (db.settings.googleSheetsWebhookUrl) {
       sendGoogleSheetsWebhook(db.settings.googleSheetsWebhookUrl, 'OVERHEAD_CREATED', item).catch(
@@ -1359,7 +1364,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       overheads: db.overheads.filter((o) => o.id !== id),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast('Đã xóa khoản chi phí tiêu hao.');
   };
@@ -1442,7 +1447,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...db,
       batches: updatedBatches,
       finishedGoods: [fg, ...db.finishedGoods],
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
 
     // Publish public warranty record
@@ -1475,7 +1480,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       finishedGoods: db.finishedGoods.map((f) => (f.id === id ? updated : f)),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã cập nhật thành phẩm ${existing.serialCode}.`);
   };
@@ -1519,7 +1524,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           : f
       ),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã chuyển ${existing.serialCode} vào Thùng rác (lưu 30 ngày).`);
   };
@@ -1633,7 +1638,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       batches: nextBatches,
       finishedGoods: nextFg,
       orders: [order, ...db.orders],
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
 
     // Update public warranty for sold finished goods
@@ -1693,7 +1698,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       orders: db.orders.map((o) => (o.id === id ? updated : o)),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã cập nhật đơn ${existing.orderCode} và lưu Audit Log.`);
   };
@@ -1742,7 +1747,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           : o
       ),
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã chuyển đơn ${existing.orderCode} vào Thùng rác (lưu 30 ngày).`);
   };
@@ -1810,7 +1815,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       settings: nextSettings,
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast('Đã lưu cài đặt hệ thống.');
   };
@@ -1825,7 +1830,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...incoming,
       settings: mergedSettings,
-      logs: [log, ...(incoming.logs || [])].slice(0, 500),
+      logs: [log, ...(incoming.logs || [])].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu!');
   };
@@ -1885,7 +1890,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await persistDb({
       ...db,
       settings: { ...db.settings, nttStoreLastSync: syncedAt },
-      logs: [log, ...db.logs].slice(0, 500),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã đồng bộ ${priceList.length} mặt hàng sang NTT Store!`);
   };
@@ -1964,7 +1969,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await persistDb({
           ...db,
           batches: db.batches.map((b) => (b.id === id ? restoreSoftDeletedRecord(b) : b)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục lô ${target.batchCode}.`);
         return;
@@ -1989,7 +1994,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...db,
           batches: nextBatches,
           finishedGoods: db.finishedGoods.map((f) => (f.id === id ? restored : f)),
-          logs: [log, ...db.logs].slice(0, 500),
+          logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
         });
         showToast(`Đã khôi phục thành phẩm ${target.serialCode}.`);
         return;
@@ -2021,7 +2026,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batches: nextBatches,
         finishedGoods: nextFg,
         orders: db.orders.map((o) => (o.id === id ? restored : o)),
-        logs: [log, ...db.logs].slice(0, 500),
+        logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
       });
       showToast(`Đã khôi phục đơn hàng ${target.orderCode}.`);
     },

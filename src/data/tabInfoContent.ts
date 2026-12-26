@@ -158,7 +158,7 @@ export const TAB_INFO_MAP: Record<TabId, TabInfoSpecification> = {
       {
         name: '5. Audit Logs (Nhật ký thao tác)',
         detail:
-          'Ghi nhận lịch sử thay đổi tồn kho, lắp ráp, đơn hàng và các sự kiện khôi phục dữ liệu để đối soát minh bạch.',
+          'Lưu tối đa 2.000 thao tác gần nhất (tự động xóa bản cũ nhất khi vượt ngưỡng), ghi nhận lịch sử thay đổi tồn kho, lắp ráp, đơn hàng, bảo mật và khôi phục dữ liệu kèm tìm kiếm & lọc theo phân hệ.',
       },
     ],
     workflowTip:
