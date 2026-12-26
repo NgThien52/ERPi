@@ -41,8 +41,8 @@ type SeriesKey = 'revenue' | 'cogs' | 'operatingCost' | 'netProfit';
 const SERIES_META: { key: SeriesKey; label: string; color: string }[] = [
   { key: 'revenue', label: 'Doanh thu thuần', color: '#1D4ED8' },
   { key: 'cogs', label: 'Giá vốn hàng bán', color: '#475569' },
-  { key: 'operatingCost', label: 'Tiêu hao & phụ phí', color: '#D97706' },
-  { key: 'netProfit', label: 'Lợi nhuận ròng', color: '#059669' },
+  { key: 'operatingCost', label: 'Tiêu hao & phụ phí', color: '#B45309' },
+  { key: 'netProfit', label: 'Lợi nhuận ròng', color: '#0284C7' },
 ];
 
 const RANGE_OPTIONS: { id: ChartRange; label: string }[] = [
@@ -167,7 +167,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
             <div
               className={`w-9 h-9 lg:w-11 lg:h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 summary.kpi.netProfit >= 0
-                  ? 'bg-emerald-50 text-[#059669]'
+                  ? 'bg-[#DCE6F7] text-[#0369A1]'
                   : 'bg-red-50 text-[#DC2626]'
               }`}
             >
@@ -176,7 +176,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
           </div>
           <div
             className={`mt-3 text-2xl lg:text-[30px] lg:leading-tight font-extrabold ${
-              summary.kpi.netProfit >= 0 ? 'text-[#059669]' : 'text-[#DC2626]'
+              summary.kpi.netProfit >= 0 ? 'text-[#0369A1]' : 'text-[#DC2626]'
             }`}
           >
             {formatVND(summary.kpi.netProfit)}
@@ -312,7 +312,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
           <div className="h-64 lg:h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 5, right: 12, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#CBD5E1" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#C8D1DE" />
                 <XAxis
                   dataKey="label"
                   tick={{ fontSize: isDesktop ? 13 : 11, fill: '#475569' }}
@@ -328,8 +328,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                     const marginPct =
                       b.revenue > 0 ? Number(((b.netProfit / b.revenue) * 100).toFixed(1)) : 0;
                     return (
-                      <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 shadow-lg text-xs lg:text-[13.5px] space-y-1.5 min-w-[230px]">
-                        <div className="font-bold text-[#1E293B] border-b border-slate-200 pb-1">
+                      <div className="rounded-xl border border-[#BFC9D6] bg-[#EDF1F6] p-3 shadow-lg text-xs lg:text-[13.5px] space-y-1.5 min-w-[230px]">
+                        <div className="font-bold text-[#1E293B] border-b border-slate-300 pb-1">
                           {b.label} ({b.rangeDetail})
                         </div>
                         <div className="flex justify-between gap-4">
@@ -341,12 +341,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                           <span className="font-bold">{formatVND(b.cogs)}</span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#D97706] font-medium">Tiêu hao &amp; phụ phí:</span>
+                          <span className="text-[#B45309] font-medium">Tiêu hao &amp; phụ phí:</span>
                           <span className="font-bold">{formatVND(b.operatingCost)}</span>
                         </div>
-                        <div className="flex justify-between gap-4 pt-1 border-t border-slate-200">
-                          <span className="text-[#059669] font-semibold">Lợi nhuận ròng:</span>
-                          <span className="font-extrabold text-[#059669]">
+                        <div className="flex justify-between gap-4 pt-1 border-t border-slate-300">
+                          <span className="text-[#0369A1] font-semibold">Lợi nhuận ròng:</span>
+                          <span className="font-extrabold text-[#0369A1]">
                             {formatVND(b.netProfit)}
                           </span>
                         </div>
@@ -378,7 +378,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                   <Bar
                     dataKey="operatingCost"
                     name="Tiêu hao & phụ phí"
-                    fill="#D97706"
+                    fill="#B45309"
                     radius={[4, 4, 0, 0]}
                   />
                 )}
@@ -386,7 +386,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                   <Bar
                     dataKey="netProfit"
                     name="Lợi nhuận ròng"
-                    fill="#059669"
+                    fill="#0284C7"
                     radius={[4, 4, 0, 0]}
                   />
                 )}
@@ -461,7 +461,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                     <div className="text-sm lg:text-[15.5px] font-bold text-[#1D4ED8]">
                       {formatVND(item.revenue)}
                     </div>
-                    <div className="text-[11px] lg:text-[13.5px] font-medium text-[#059669]">
+                    <div className="text-[11px] lg:text-[13.5px] font-medium text-[#0369A1]">
                       +{formatVND(item.profit)}
                     </div>
                   </div>
@@ -492,7 +492,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                     style={{ width: `${assembledPct}%` }}
                   />
                   <div
-                    className="h-full bg-[#059669] transition-all"
+                    className="h-full bg-[#0284C7] transition-all"
                     style={{ width: `${retailPct}%` }}
                   />
                 </>
@@ -514,7 +514,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                 <div className="font-bold text-[#1D4ED8]">
                   {formatVND(summary.channelBreakdown.assembledRevenue)}
                 </div>
-                <div className="text-[11px] lg:text-xs text-[#059669]">
+                <div className="text-[11px] lg:text-xs text-[#0369A1]">
                   Lãi: {formatVND(summary.channelBreakdown.assembledProfit)}
                 </div>
               </div>
@@ -522,14 +522,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" />
                 <span className="font-semibold text-[#0F172A]">Bán lẻ vật tư rời</span>
               </div>
               <div className="text-right">
                 <div className="font-bold text-[#0F172A]">
                   {formatVND(summary.channelBreakdown.retailRevenue)}
                 </div>
-                <div className="text-[11px] lg:text-xs text-[#059669]">
+                <div className="text-[11px] lg:text-xs text-[#0369A1]">
                   Lãi: {formatVND(summary.channelBreakdown.retailProfit)}
                 </div>
               </div>
@@ -634,7 +634,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                       <div className="font-bold text-[#1D4ED8]">{formatVND(o.totalCollect)}</div>
                       <div
                         className={`text-[11px] font-semibold ${
-                          o.netProfit >= 0 ? 'text-[#059669]' : 'text-[#DC2626]'
+                          o.netProfit >= 0 ? 'text-[#0369A1]' : 'text-[#DC2626]'
                         }`}
                       >
                         Lãi: {formatVND(o.netProfit)}

@@ -239,7 +239,7 @@ export const ProductTour: React.FC<ProductTourProps> = ({
 
       {/* Interactive Popover Card */}
       <div
-        className="fixed z-[71] rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] p-5 shadow-2xl transition-all duration-200"
+        className="fixed z-[71] rounded-2xl border border-[#BFC9D6] bg-[#EDF1F6] p-5 shadow-2xl transition-all duration-200"
         style={popoverStyle}
       >
         <div className="flex items-center justify-between gap-2 mb-2">
