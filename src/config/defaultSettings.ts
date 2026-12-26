@@ -12,7 +12,5 @@ export function createDefaultSettings(): AppSettings {
     shopPhone: '',
     shopAddress: '',
     githubRepo: import.meta.env.VITE_GITHUB_REPO || 'NgThien52/ERPi',
-    orderCodePrefix: 'DH',
-    lotCodePrefix: 'LO',
   };
 }

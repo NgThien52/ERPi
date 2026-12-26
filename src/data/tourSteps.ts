@@ -45,7 +45,6 @@ export const PRODUCT_TOUR_STEPS: TourStep[] = [
     id: 'step-demo-status',
     routeTab: 'dashboard',
     targetSelector: "[data-tour='demo-status']",
-    fallbackSelector: "[data-tour='header-status']",
     stepNumber: 3,
     totalSteps: 10,
     title: 'Phân biệt Dữ liệu thực & Chế độ Demo',

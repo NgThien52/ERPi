@@ -1155,7 +1155,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       supplier.shortCode,
       db.batches.map((b) => b.batchCode),
       now,
-      db.settings.lotCodePrefix
+      'LO'
     );
 
     const initialQty = Number((input.purchaseQty * input.conversionFactor).toFixed(4));
@@ -1532,7 +1532,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const orderCode = generateOrderCode(
       db.orders.map((o) => o.orderCode),
       now,
-      db.settings.orderCodePrefix
+      'DH'
     );
 
     const goodsTotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);

@@ -197,8 +197,6 @@ export interface AppSettings {
   shopAddress: string;
   nttStoreLastSync?: string;
   githubRepo: string;
-  orderCodePrefix: string;
-  lotCodePrefix: string;
 }
 
 export interface ErpiDatabase {

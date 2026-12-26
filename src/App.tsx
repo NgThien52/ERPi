@@ -20,6 +20,7 @@ import { useErpi } from './context/ErpiContext';
 import { TabId } from './types/erpi';
 import { LockScreen } from './components/LockScreen';
 import { ProductTour } from './components/ProductTour';
+import { TabInfoModal } from './components/TabInfoModal';
 import { DashboardTab } from './tabs/DashboardTab';
 import { InventoryTab } from './tabs/InventoryTab';
 import { AssemblyTab } from './tabs/AssemblyTab';
@@ -55,6 +56,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [quickInboundProdId, setQuickInboundProdId] = useState<string | null>(null);
   const [showUserGuide, setShowUserGuide] = useState<boolean>(false);
+  const [showTabInfo, setShowTabInfo] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
 
   // Initialize Capacitor OTA Updater (Android APK)
@@ -225,10 +227,19 @@ export const App: React.FC = () => {
                 alt="ERPi"
                 className="lg:hidden w-8 h-8 rounded-lg object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex items-center gap-2.5">
                 <h1 className="font-bold text-base sm:text-lg lg:text-[26px] text-[#0F172A] truncate">
                   {currentNav?.label}
                 </h1>
+                <button
+                  type="button"
+                  onClick={() => setShowTabInfo(true)}
+                  title="Xem giải thích tính năng của trang này"
+                  aria-label="Thông tin chi tiết trang"
+                  className="w-8 h-8 rounded-full border border-[#BFC9D6] bg-[#EDF1F6] hover:bg-[#DCE6F7] text-[#0369A1] flex items-center justify-center transition shrink-0"
+                >
+                  <Info className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
@@ -240,22 +251,6 @@ export const App: React.FC = () => {
                     : `Đang đồng bộ: ${offlineQueueCount}`}
                 </span>
               )}
-              <span
-                data-tour="header-status"
-                className={`hidden sm:inline-flex items-center px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-full text-[11px] lg:text-[14px] font-bold ${
-                  isDemoMode
-                    ? 'bg-amber-50 text-amber-700'
-                    : isFirebaseReady && user
-                      ? 'bg-emerald-50 text-[#16A34A]'
-                      : 'bg-sky-50 text-[#0284C7]'
-                }`}
-              >
-                {isDemoMode
-                  ? 'Chế độ Demo'
-                  : isFirebaseReady && user
-                    ? 'Dữ liệu thực • Đã đồng bộ'
-                    : 'Dữ liệu thực (Cục bộ)'}
-              </span>
               <button
                 type="button"
                 onClick={lockApp}
@@ -345,6 +340,13 @@ export const App: React.FC = () => {
           })}
         </div>
       </nav>
+
+      {/* TAB FEATURE INFO MODAL (i) */}
+      <TabInfoModal
+        open={showTabInfo}
+        tabId={activeTab}
+        onClose={() => setShowTabInfo(false)}
+      />
 
       {/* INTERACTIVE SPOTLIGHT PRODUCT TOUR */}
       <ProductTour

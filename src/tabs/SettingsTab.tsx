@@ -80,8 +80,6 @@ export const SettingsTab: React.FC = () => {
   const [shopName, setShopName] = useState(db.settings.shopName);
   const [industry, setIndustry] = useState(db.settings.industry || '');
   const [shopPhone, setShopPhone] = useState(db.settings.shopPhone);
-  const [orderCodePrefix, setOrderCodePrefix] = useState(db.settings.orderCodePrefix || 'DH');
-  const [lotCodePrefix, setLotCodePrefix] = useState(db.settings.lotCodePrefix || 'LO');
   const [webhookUrl, setWebhookUrl] = useState(db.settings.googleSheetsWebhookUrl);
   const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [githubRepo, setGithubRepo] = useState(db.settings.githubRepo);
@@ -90,8 +88,6 @@ export const SettingsTab: React.FC = () => {
     setShopName(db.settings.shopName);
     setIndustry(db.settings.industry || '');
     setShopPhone(db.settings.shopPhone);
-    setOrderCodePrefix(db.settings.orderCodePrefix || 'DH');
-    setLotCodePrefix(db.settings.lotCodePrefix || 'LO');
     setWebhookUrl(db.settings.googleSheetsWebhookUrl);
     setGithubRepo(db.settings.githubRepo);
   }, [db.settings]);
@@ -134,8 +130,6 @@ export const SettingsTab: React.FC = () => {
       shopName: shopName.trim() || 'ERPi',
       industry: industry.trim(),
       shopPhone: shopPhone.trim(),
-      orderCodePrefix: orderCodePrefix.trim().toUpperCase() || 'DH',
-      lotCodePrefix: lotCodePrefix.trim().toUpperCase() || 'LO',
       googleSheetsWebhookUrl: webhookUrl.trim(),
       githubRepo: githubRepo.trim(),
     });
@@ -296,10 +290,10 @@ export const SettingsTab: React.FC = () => {
             onSubmit={handleSaveGeneral}
             className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-5 h-fit"
           >
-            {/* Khối 1: Thông tin Cửa hàng & Quy tắc Mã */}
+            {/* Khối 1: Thông tin Cửa hàng / Xưởng */}
             <div className="space-y-3.5">
               <h3 className="font-bold text-[#0F172A]">
-                1. Thông tin Cửa hàng &amp; Quy tắc Mã
+                1. Thông tin Cửa hàng / Xưởng
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -328,42 +322,16 @@ export const SettingsTab: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Số điện thoại / Zalo hỗ trợ
-                  </label>
-                  <input
-                    type="text"
-                    value={shopPhone}
-                    onChange={(e) => setShopPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tiền tố mã đơn hàng
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={orderCodePrefix}
-                    onChange={(e) => setOrderCodePrefix(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tiền tố mã lô nhập
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={lotCodePrefix}
-                    onChange={(e) => setLotCodePrefix(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Số điện thoại / Zalo hỗ trợ
+                </label>
+                <input
+                  type="text"
+                  value={shopPhone}
+                  onChange={(e) => setShopPhone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
               </div>
             </div>
 
