@@ -11,11 +11,14 @@ import {
   ErpiDatabase,
   FinishedGood,
   InventoryBatch,
+  OperatingLedgerRecord,
+  OrderDeliveryStatus,
   OrderLineItem,
   OverheadExpense,
   ProductCatalog,
   SalesOrder,
   Supplier,
+  WarrantyClaimRecord,
 } from '../types/erpi';
 import { createDemoPresetData, createEmptyDatabase } from '../data/demoPreset';
 import { createDefaultSettings } from '../config/defaultSettings';
@@ -129,13 +132,15 @@ interface ErpiContextValue {
     purchaseQty: number;
     conversionFactor: number;
     totalCost: number;
+    minStock?: number;
     supplierRating: number;
     deliveryIssues: DeliveryIssue[];
     note?: string;
   }) => Promise<InventoryBatch>;
+  adjustBatchStock: (batchId: string, actualQty: number, reason: string) => Promise<void>;
   updateInboundBatch: (
     id: string,
-    patch: Partial<Pick<InventoryBatch, 'remainingQty' | 'totalCost' | 'unitCost' | 'note'>>,
+    patch: Partial<Pick<InventoryBatch, 'remainingQty' | 'minStock' | 'totalCost' | 'unitCost' | 'note'>>,
     reason: string
   ) => Promise<void>;
   deleteInboundBatch: (id: string, reason: string) => Promise<void>;
@@ -167,23 +172,40 @@ interface ErpiContextValue {
     items: OrderLineItem[];
     shippingFee: number;
     discount: number;
+    depositAmount?: number;
     carrier: SalesOrder['carrier'];
     trackingCode: string;
     status: SalesOrder['status'];
+    deliveryStatus?: OrderDeliveryStatus;
     warrantyMonths?: number;
     note?: string;
   }) => Promise<SalesOrder>;
+  updateOrderDeliveryStatus: (
+    orderId: string,
+    nextStatus: OrderDeliveryStatus,
+    returnShippingLoss?: number
+  ) => Promise<void>;
   updateOrder: (
     id: string,
     patch: Partial<
       Pick<
         SalesOrder,
-        'customerName' | 'customerPhone' | 'customerAddress' | 'carrier' | 'trackingCode' | 'status' | 'shippingFee' | 'discount' | 'note'
+        'customerName' | 'customerPhone' | 'customerAddress' | 'carrier' | 'trackingCode' | 'status' | 'deliveryStatus' | 'shippingFee' | 'discount' | 'depositAmount' | 'note'
       >
     >,
     reason: string
   ) => Promise<void>;
   deleteOrder: (id: string, reason: string, restoreStock?: boolean) => Promise<void>;
+  // Warranty RMA & Operating Ledger
+  addWarrantyClaim: (input: Omit<WarrantyClaimRecord, 'id' | 'updatedAt'>) => Promise<void>;
+  updateWarrantyClaimStatus: (
+    claimId: string,
+    status: 'PROCESSING' | 'COMPLETED',
+    resolutionAction?: string,
+    repairCost?: number
+  ) => Promise<void>;
+  addOperatingLedgerEntry: (input: Omit<OperatingLedgerRecord, 'id' | 'updatedAt'>) => Promise<void>;
+  deleteOperatingLedgerEntry: (id: string) => Promise<void>;
   // Settings & Catalogs
   saveCategory: (cat: CategoryItem) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
@@ -338,6 +360,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (next.bomTemplates !== realDb.bomTemplates) patch.bomTemplates = next.bomTemplates;
         if (next.finishedGoods !== realDb.finishedGoods) patch.finishedGoods = next.finishedGoods;
         if (next.orders !== realDb.orders) patch.orders = next.orders;
+        if (next.warrantyClaims !== realDb.warrantyClaims) patch.warrantyClaims = next.warrantyClaims;
+        if (next.operatingLedger !== realDb.operatingLedger) patch.operatingLedger = next.operatingLedger;
         if (next.logs !== realDb.logs) patch.logs = next.logs;
         if (next.settings !== realDb.settings) patch.settings = next.settings;
 
@@ -1222,6 +1246,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       conversionFactor: input.conversionFactor,
       initialQty,
       remainingQty: initialQty,
+      minStock: input.minStock ?? product.lowStockThreshold ?? 3,
       totalCost: input.totalCost,
       unitCost,
       supplierRating: input.supplierRating,
@@ -1589,7 +1614,12 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const goodsTotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
     const totalCogs = input.items.reduce((sum, i) => sum + i.unitCogs * i.qty, 0);
     const netGoods = Math.max(0, goodsTotal - input.discount);
+    const depositAmount = Math.max(0, input.depositAmount ?? 0);
     const totalCollect = netGoods + input.shippingFee;
+    const remainingCod = Math.max(0, totalCollect - depositAmount);
+    const deliveryStatus: OrderDeliveryStatus =
+      input.deliveryStatus ||
+      (input.status === 'completed' ? 'DELIVERED' : input.status === 'cancelled' ? 'RETURNED' : 'SHIPPING');
     const netProfit = netGoods - totalCogs;
     const profitMarginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(2)) : 0;
 
@@ -1610,6 +1640,9 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       goodsTotal,
       shippingFee: input.shippingFee,
       discount: input.discount,
+      depositAmount,
+      remainingCod,
+      returnShippingLoss: 0,
       totalCollect,
       totalCogs,
       netProfit,
@@ -1617,6 +1650,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       carrier: input.carrier,
       trackingCode: input.trackingCode.trim(),
       status: input.status,
+      deliveryStatus,
       warrantyMonths: effectiveWarranty,
       warrantyExpiry,
       note: input.note?.trim() || undefined,
@@ -1750,6 +1784,248 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
     showToast(`Đã chuyển đơn ${existing.orderCode} vào Thùng rác (lưu 30 ngày).`);
+  };
+
+  // --- PHYSICAL STOCK AUDIT ---
+  const adjustBatchStock: ErpiContextValue['adjustBatchStock'] = async (batchId, actualQty, reason) => {
+    const existing = db.batches.find((b) => b.id === batchId);
+    if (!existing) return;
+    const prod = db.products.find((p) => p.id === existing.productId);
+    const oldQty = existing.remainingQty;
+    const safeActual = Math.max(0, Number(actualQty.toFixed(4)));
+    const diff = Number((safeActual - oldQty).toFixed(4));
+    const log = makeLog(
+      'UPDATE',
+      'inbound',
+      batchId,
+      `Kiểm kê cân bằng lô ${existing.batchCode} (${prod?.name || ''}): ${oldQty} → ${safeActual} (${diff >= 0 ? `+${diff}` : diff})`,
+      reason || 'Kiểm kê thực tế ngoài kệ',
+      { remainingQty: oldQty },
+      { remainingQty: safeActual }
+    );
+    await persistDb({
+      ...db,
+      batches: db.batches.map((b) =>
+        b.id === batchId ? { ...b, remainingQty: safeActual, updatedAt: Date.now() } : b
+      ),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã cân bằng tồn kho ${existing.batchCode}: ${safeActual} ${prod?.baseUnit || ''}.`);
+  };
+
+  // --- ORDER DELIVERY STATUS & RETURN TO STOCK ---
+  const updateOrderDeliveryStatus: ErpiContextValue['updateOrderDeliveryStatus'] = async (
+    orderId,
+    nextStatus,
+    returnShippingLoss = 0
+  ) => {
+    const existing = db.orders.find((o) => o.id === orderId);
+    if (!existing) return;
+    const prevStatus: OrderDeliveryStatus =
+      existing.deliveryStatus ||
+      (existing.status === 'cancelled'
+        ? 'RETURNED'
+        : existing.status === 'shipping'
+          ? 'SHIPPING'
+          : 'DELIVERED');
+    if (prevStatus === nextStatus && nextStatus !== 'RETURNED') return;
+
+    let nextBatches = db.batches;
+    let nextFg = db.finishedGoods;
+    const loss = Math.max(0, returnShippingLoss);
+    const netGoods = Math.max(0, existing.goodsTotal - existing.discount);
+
+    if (prevStatus !== 'RETURNED' && nextStatus === 'RETURNED') {
+      // Restore stock back to inventory & finished goods
+      nextBatches = db.batches.map((b) => {
+        const add = existing.items
+          .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return add > 0
+          ? { ...b, remainingQty: Number((b.remainingQty + add).toFixed(4)), updatedAt: Date.now() }
+          : b;
+      });
+      nextFg = db.finishedGoods.map((f) => {
+        const add = existing.items
+          .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return add > 0
+          ? { ...f, remainingQty: Number((f.remainingQty + add).toFixed(4)), updatedAt: Date.now() }
+          : f;
+      });
+    } else if (prevStatus === 'RETURNED' && nextStatus !== 'RETURNED') {
+      // Re-deduct stock if reverting from RETURNED
+      for (const item of existing.items) {
+        if (item.sourceType === 'finished_good') {
+          const fg = db.finishedGoods.find((f) => f.id === item.sourceId);
+          if (!fg || fg.remainingQty < item.qty) {
+            showToast(`Không đủ tồn kho thành phẩm ${item.code} để khôi phục trạng thái đơn.`, 'error');
+            return;
+          }
+        } else {
+          const bat = db.batches.find((b) => b.id === item.sourceId);
+          if (!bat || bat.remainingQty < item.qty) {
+            showToast(`Không đủ tồn kho vật tư ${item.code} để khôi phục trạng thái đơn.`, 'error');
+            return;
+          }
+        }
+      }
+      nextBatches = db.batches.map((b) => {
+        const deduct = existing.items
+          .filter((i) => i.sourceType === 'material_batch' && i.sourceId === b.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return deduct > 0
+          ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - deduct).toFixed(4))), updatedAt: Date.now() }
+          : b;
+      });
+      nextFg = db.finishedGoods.map((f) => {
+        const deduct = existing.items
+          .filter((i) => i.sourceType === 'finished_good' && i.sourceId === f.id)
+          .reduce((s, i) => s + i.qty, 0);
+        return deduct > 0
+          ? { ...f, remainingQty: Math.max(0, Number((f.remainingQty - deduct).toFixed(4))), updatedAt: Date.now() }
+          : f;
+      });
+    }
+
+    const mappedStatus: SalesOrder['status'] =
+      nextStatus === 'RETURNED' ? 'cancelled' : nextStatus === 'DELIVERED' ? 'completed' : 'shipping';
+    const nextNetProfit = nextStatus === 'RETURNED' ? -loss : netGoods - existing.totalCogs;
+    const statusLabel =
+      nextStatus === 'RETURNED'
+        ? `Hoàn hàng (hoàn kho${loss > 0 ? `, lỗ ship ${loss.toLocaleString('vi-VN')}đ` : ''})`
+        : nextStatus === 'DELIVERED'
+          ? 'Đã giao & Thu tiền'
+          : 'Đang giao';
+
+    const log = makeLog(
+      'UPDATE',
+      'order',
+      orderId,
+      `Đổi trạng thái đơn ${existing.orderCode}: ${statusLabel}`,
+      'Cập nhật trạng thái giao hàng',
+      { deliveryStatus: prevStatus },
+      { deliveryStatus: nextStatus, returnShippingLoss: loss }
+    );
+
+    await persistDb({
+      ...db,
+      batches: nextBatches,
+      finishedGoods: nextFg,
+      orders: db.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: mappedStatus,
+              deliveryStatus: nextStatus,
+              returnShippingLoss: nextStatus === 'RETURNED' ? loss : 0,
+              netProfit: nextNetProfit,
+              updatedAt: Date.now(),
+            }
+          : o
+      ),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã cập nhật đơn ${existing.orderCode}: ${statusLabel}.`);
+  };
+
+  // --- WARRANTY RMA & OPERATING LEDGER ---
+  const addWarrantyClaim: ErpiContextValue['addWarrantyClaim'] = async (input) => {
+    const claim: WarrantyClaimRecord = {
+      ...input,
+      id: generateId('rma'),
+      updatedAt: Date.now(),
+    };
+    const log = makeLog(
+      'CREATE',
+      'warranty',
+      claim.id,
+      `Tiếp nhận bảo hành đơn ${claim.orderCode} — ${claim.customerName} (${claim.productName})`,
+      claim.issueDescription || 'Tiếp nhận bảo hành RMA',
+      undefined,
+      claim
+    );
+    await persistDb({
+      ...db,
+      warrantyClaims: [claim, ...(db.warrantyClaims || [])],
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã ghi nhận phiếu bảo hành cho đơn ${claim.orderCode}.`);
+  };
+
+  const updateWarrantyClaimStatus: ErpiContextValue['updateWarrantyClaimStatus'] = async (
+    claimId,
+    status,
+    resolutionAction,
+    repairCost
+  ) => {
+    const existing = (db.warrantyClaims || []).find((c) => c.id === claimId);
+    if (!existing) return;
+    const nextClaim: WarrantyClaimRecord = {
+      ...existing,
+      status,
+      resolutionAction: resolutionAction ?? existing.resolutionAction,
+      repairCost: repairCost ?? existing.repairCost,
+      updatedAt: Date.now(),
+    };
+    const log = makeLog(
+      'UPDATE',
+      'warranty',
+      claimId,
+      `Cập nhật bảo hành ${existing.orderCode}: ${status === 'COMPLETED' ? 'Đã trả khách' : 'Đang xử lý'}`,
+      nextClaim.resolutionAction || 'Cập nhật xử lý bảo hành',
+      existing,
+      nextClaim
+    );
+    await persistDb({
+      ...db,
+      warrantyClaims: (db.warrantyClaims || []).map((c) => (c.id === claimId ? nextClaim : c)),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã cập nhật phiếu bảo hành ${existing.orderCode}.`);
+  };
+
+  const addOperatingLedgerEntry: ErpiContextValue['addOperatingLedgerEntry'] = async (input) => {
+    const entry: OperatingLedgerRecord = {
+      ...input,
+      id: generateId('fin'),
+      updatedAt: Date.now(),
+    };
+    const log = makeLog(
+      'CREATE',
+      'finance',
+      entry.id,
+      `${entry.type === 'INCOME' ? 'Thu ngoài đơn' : 'Chi vận hành'} (${entry.category}): ${entry.amount.toLocaleString('vi-VN')}đ`,
+      entry.description || entry.category,
+      undefined,
+      entry
+    );
+    await persistDb({
+      ...db,
+      operatingLedger: [entry, ...(db.operatingLedger || [])],
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã lưu phiếu ${entry.type === 'INCOME' ? 'thu' : 'chi'} ${entry.amount.toLocaleString('vi-VN')}đ.`);
+  };
+
+  const deleteOperatingLedgerEntry: ErpiContextValue['deleteOperatingLedgerEntry'] = async (id) => {
+    const existing = (db.operatingLedger || []).find((e) => e.id === id);
+    if (!existing) return;
+    const log = makeLog(
+      'DELETE',
+      'finance',
+      id,
+      `Xóa phiếu ${existing.type === 'INCOME' ? 'thu' : 'chi'} ${existing.amount.toLocaleString('vi-VN')}đ (${existing.category})`,
+      'Xóa phiếu thu chi ngoài đơn',
+      existing,
+      null
+    );
+    await persistDb({
+      ...db,
+      operatingLedger: (db.operatingLedger || []).filter((e) => e.id !== id),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast('Đã xóa phiếu thu/chi.');
   };
 
   // --- CATALOGS & SETTINGS ---
@@ -2086,6 +2362,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lockApp,
         updatePin,
         addInboundBatch,
+        adjustBatchStock,
         updateInboundBatch,
         deleteInboundBatch,
         addOverhead,
@@ -2094,8 +2371,13 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateFinishedGood,
         deleteFinishedGood,
         createOrder,
+        updateOrderDeliveryStatus,
         updateOrder,
         deleteOrder,
+        addWarrantyClaim,
+        updateWarrantyClaimStatus,
+        addOperatingLedgerEntry,
+        deleteOperatingLedgerEntry,
         saveCategory,
         deleteCategory,
         saveSupplier,

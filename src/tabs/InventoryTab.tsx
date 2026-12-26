@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
   FileSpreadsheet,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { DeliveryIssue, FinishedGood, InventoryBatch } from '../types/erpi';
@@ -42,6 +43,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const {
     db,
     addInboundBatch,
+    adjustBatchStock,
     updateInboundBatch,
     deleteInboundBatch,
     addOverhead,
@@ -62,9 +64,16 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const [inPurchaseQty, setInPurchaseQty] = useState('1');
   const [inConversion, setInConversion] = useState('1');
   const [inTotalCost, setInTotalCost] = useState('');
+  const [inMinStock, setInMinStock] = useState('3');
   const [inRating, setInRating] = useState(5);
   const [inIssues, setInIssues] = useState<DeliveryIssue[]>([]);
   const [inNote, setInNote] = useState('');
+
+  // Physical stock audit modal state
+  const [showStockAuditModal, setShowStockAuditModal] = useState(false);
+  const [auditBatchId, setAuditBatchId] = useState('');
+  const [auditActualQty, setAuditActualQty] = useState('');
+  const [auditReason, setAuditReason] = useState('');
 
   // Overhead form state
   const [ovTitle, setOvTitle] = useState('');
@@ -85,11 +94,12 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const [editFgPrice, setEditFgPrice] = useState('');
   const [deleteFgTarget, setDeleteFgTarget] = useState<FinishedGood | null>(null);
 
-  // Sync product conversion factor when product changes
+  // Sync product conversion factor & default minStock when product changes
   useEffect(() => {
     const p = db.products.find((x) => x.id === inProductId);
     if (p) {
       setInConversion(String(p.conversionFactor || 1));
+      setInMinStock(String(p.lowStockThreshold ?? 3));
     }
   }, [inProductId, db.products]);
 
@@ -172,6 +182,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
       purchaseQty: pQty,
       conversionFactor: conv,
       totalCost: cost,
+      minStock: Math.max(0, Number(inMinStock) || 0),
       supplierRating: inRating,
       deliveryIssues: inIssues,
       note: inNote,
@@ -259,15 +270,32 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             Xuất Excel (.xlsx)
           </button>
           {subTab === 'materials' && (
-            <button
-              type="button"
-              data-tour="btn-import-stock"
-              onClick={() => setShowInboundModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition"
-            >
-              <Plus className="w-4 h-4" />
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const active = db.batches.filter((b) => !b.deleted);
+                  const first = active[0];
+                  setAuditBatchId(first?.id || '');
+                  setAuditActualQty(first ? String(first.remainingQty) : '');
+                  setAuditReason('');
+                  setShowStockAuditModal(true);
+                }}
+                className="px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1E293B] text-sm font-semibold flex items-center gap-1.5 shadow-xs transition"
+              >
+                <ClipboardCheck className="w-4 h-4 text-[#1D4ED8]" />
+                Kiểm kê thực tế
+              </button>
+              <button
+                type="button"
+                data-tour="btn-import-stock"
+                onClick={() => setShowInboundModal(true)}
+                className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition"
+              >
+                <Plus className="w-4 h-4" />
               Nhập kho 1 chạm
             </button>
+            </>
           )}
         </div>
       </div>
@@ -343,7 +371,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                       const prod = db.products.find((p) => p.id === batch.productId);
                       const sup = db.suppliers.find((s) => s.id === batch.supplierId);
                       const cat = db.categories.find((c) => c.id === prod?.categoryId);
-                      const isLow = prod ? batch.remainingQty <= prod.lowStockThreshold : false;
+                      const threshold = batch.minStock ?? prod?.lowStockThreshold ?? 3;
+                      const isLow = batch.remainingQty <= threshold;
                       return (
                         <tr key={batch.id} className="hover:bg-slate-50/70 transition">
                           <td className="py-3 px-4 whitespace-nowrap">
@@ -779,6 +808,26 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Ngưỡng cảnh báo hết tồn ({selectedProduct?.baseUnit || 'đv'})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={inMinStock}
+                    onChange={(e) => setInMinStock(e.target.value)}
+                    placeholder="Mặc định: 3"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+                <div className="text-[11px] text-slate-500 pt-4">
+                  Cảnh báo đỏ khi tồn kho của lô này ≤ ngưỡng đã đặt.
+                </div>
+              </div>
+
               <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 flex items-center justify-between text-xs">
                 <span>
                   Tổng nhập kho:{' '}
@@ -1003,6 +1052,131 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
           if (deleteFgTarget) await deleteFinishedGood(deleteFgTarget.id, reason, true);
         }}
       />
+
+      {/* Physical Stock Audit Modal */}
+      {showStockAuditModal && (() => {
+        const activeBatches = db.batches.filter((b) => !b.deleted);
+        const selectedAuditBatch = activeBatches.find((b) => b.id === auditBatchId);
+        const selectedAuditProd = selectedAuditBatch
+          ? db.products.find((p) => p.id === selectedAuditBatch.productId)
+          : undefined;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+                <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
+                  <ClipboardCheck className="w-5 h-5 text-[#1D4ED8]" />
+                  Kiểm kê &amp; Cân bằng kho thực tế
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowStockAuditModal(false)}
+                  className="text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!auditBatchId) return;
+                  const actual = Number(auditActualQty);
+                  if (Number.isNaN(actual) || actual < 0) {
+                    showToast('Số lượng đếm thực tế không hợp lệ.', 'error');
+                    return;
+                  }
+                  await adjustBatchStock(
+                    auditBatchId,
+                    actual,
+                    auditReason.trim() || 'Kiểm kê định kỳ thực tế ngoài kệ'
+                  );
+                  setShowStockAuditModal(false);
+                }}
+                className="p-5 space-y-4"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Chọn lô vật tư cần kiểm kê
+                  </label>
+                  <select
+                    value={auditBatchId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setAuditBatchId(nextId);
+                      const b = activeBatches.find((x) => x.id === nextId);
+                      setAuditActualQty(b ? String(b.remainingQty) : '');
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                    required
+                  >
+                    {activeBatches.map((b) => {
+                      const p = db.products.find((x) => x.id === b.productId);
+                      return (
+                        <option key={b.id} value={b.id}>
+                          [{b.batchCode}] {p?.name || '—'} (Sổ sách: {b.remainingQty} {p?.baseUnit || ''})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {selectedAuditBatch && (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-xs">
+                    <span className="text-slate-600">Tồn kho trên sổ sách:</span>
+                    <strong className="text-[#0F172A] text-sm">
+                      {formatNumber(selectedAuditBatch.remainingQty)} {selectedAuditProd?.baseUnit || ''}
+                    </strong>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Số lượng đếm thực tế ngoài kệ ({selectedAuditProd?.baseUnit || 'đv'})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={auditActualQty}
+                    onChange={(e) => setAuditActualQty(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Lý do chênh lệch
+                  </label>
+                  <input
+                    type="text"
+                    value={auditReason}
+                    onChange={(e) => setAuditReason(e.target.value)}
+                    placeholder="VD: Hao hụt kẽm/màng co khi hàn, hỏng linh kiện..."
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowStockAuditModal(false)}
+                    className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
+                  >
+                    Xác nhận cân bằng kho
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

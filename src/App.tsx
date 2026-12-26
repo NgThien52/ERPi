@@ -15,6 +15,7 @@ import {
   RotateCcw,
   LogOut,
   BookOpen,
+  ShieldCheck,
 } from 'lucide-react';
 import { useErpi } from './context/ErpiContext';
 import { TabId } from './types/erpi';
@@ -25,6 +26,7 @@ import { DashboardTab } from './tabs/DashboardTab';
 import { InventoryTab } from './tabs/InventoryTab';
 import { AssemblyTab } from './tabs/AssemblyTab';
 import { OrdersTab } from './tabs/OrdersTab';
+import { WarrantyFinanceTab } from './tabs/WarrantyFinanceTab';
 import { SettingsTab } from './tabs/SettingsTab';
 import { initOtaUpdater } from './services/otaUpdater';
 
@@ -33,6 +35,7 @@ const NAV_ITEMS: { id: TabId; label: string; shortLabel: string; icon: React.Com
   { id: 'inventory', label: 'Kho vật tư', shortLabel: 'Kho', icon: Boxes },
   { id: 'assembly', label: 'Lắp ráp BOM', shortLabel: 'Lắp ráp', icon: Wrench },
   { id: 'orders', label: 'Đơn hàng', shortLabel: 'Đơn hàng', icon: ShoppingCart },
+  { id: 'warranty_finance', label: 'Bảo hành & Thu chi', shortLabel: 'BH & Thu chi', icon: ShieldCheck },
   { id: 'settings', label: 'Cài đặt', shortLabel: 'Cài đặt', icon: Settings },
 ];
 
@@ -311,6 +314,7 @@ export const App: React.FC = () => {
           )}
           {activeTab === 'assembly' && <AssemblyTab />}
           {activeTab === 'orders' && <OrdersTab />}
+          {activeTab === 'warranty_finance' && <WarrantyFinanceTab />}
           {activeTab === 'settings' && <SettingsTab />}
         </main>
       </div>
@@ -320,7 +324,7 @@ export const App: React.FC = () => {
         data-tour="mobile-nav"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E2E8F0] safe-bottom shadow-[0_-2px_10px_rgba(15,23,42,0.04)]"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-6 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

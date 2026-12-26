@@ -77,14 +77,42 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
   const activeBatches = db.batches.filter((b) => !b.deleted);
   const activeFinished = db.finishedGoods.filter((f) => !f.deleted);
   const allNonDeletedOrders = db.orders.filter((o) => !o.deleted);
-  const activeOrders = allNonDeletedOrders.filter((o) => o.status !== 'cancelled');
-  const totalRevenue = activeOrders.reduce(
+  const activeOrders = allNonDeletedOrders.filter(
+    (o) => o.status !== 'cancelled' && o.deliveryStatus !== 'RETURNED'
+  );
+  const returnedOrders = allNonDeletedOrders.filter(
+    (o) => o.status === 'cancelled' || o.deliveryStatus === 'RETURNED'
+  );
+  const ledger = (db.operatingLedger || []).filter((e) => !e.deleted);
+  const otherIncome = ledger
+    .filter((e) => e.type === 'INCOME')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const operatingExpenses = ledger
+    .filter((e) => e.type === 'EXPENSE')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const warrantyRepairCosts = (db.warrantyClaims || []).reduce(
+    (sum, c) => sum + (c.repairCost || 0),
+    0
+  );
+  const returnLossTotal = returnedOrders.reduce(
+    (sum, o) => sum + (o.returnShippingLoss || 0),
+    0
+  );
+
+  const orderRevenue = activeOrders.reduce(
     (sum, o) => sum + Math.max(0, o.goodsTotal - o.discount),
     0
   );
+  const totalRevenue = orderRevenue + otherIncome;
   const grossProfit = activeOrders.reduce((sum, o) => sum + o.netProfit, 0);
   const totalConsumableCost = db.overheads.reduce((sum, ov) => sum + ov.amount, 0);
-  const netProfit = grossProfit - totalConsumableCost;
+  const netProfit =
+    grossProfit +
+    otherIncome -
+    totalConsumableCost -
+    returnLossTotal -
+    warrantyRepairCosts -
+    operatingExpenses;
   const totalOrders = activeOrders.length;
   const netMarginPercent =
     totalRevenue > 0 ? Number(((netProfit / totalRevenue) * 100).toFixed(1)) : 0;

@@ -81,12 +81,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
   const lowStockItems = useMemo(() => {
     return db.products
       .map((p) => {
-        const stock = db.batches
-          .filter((b) => !b.deleted && b.productId === p.id)
-          .reduce((sum, b) => sum + b.remainingQty, 0);
-        return { product: p, stock };
+        const prodBatches = db.batches.filter((b) => !b.deleted && b.productId === p.id);
+        const stock = prodBatches.reduce((sum, b) => sum + b.remainingQty, 0);
+        const customThresholds = prodBatches
+          .map((b) => b.minStock)
+          .filter((v): v is number => typeof v === 'number');
+        const threshold =
+          customThresholds.length > 0
+            ? Math.max(...customThresholds)
+            : p.lowStockThreshold ?? 3;
+        return { product: p, stock, threshold };
       })
-      .filter((item) => item.stock <= item.product.lowStockThreshold)
+      .filter((item) => item.stock <= item.threshold)
       .sort((a, b) => a.stock - b.stock);
   }, [db.products, db.batches]);
 
@@ -244,7 +250,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-2.5 lg:gap-4">
-            {lowStockItems.map(({ product, stock }) => (
+            {lowStockItems.map(({ product, stock, threshold }) => (
               <div
                 key={product.id}
                 className="bg-white border border-red-200 rounded-xl p-3 lg:p-4 flex items-center justify-between gap-3"
@@ -258,7 +264,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
                   </div>
                   <div className="text-xs lg:text-[14px] text-slate-500 mt-0.5">
                     Còn <span className="font-bold text-[#DC2626]">{formatNumber(stock)}</span> /
-                    ngưỡng {product.lowStockThreshold} {product.baseUnit}
+                    ngưỡng {threshold} {product.baseUnit}
                   </div>
                 </div>
                 <button

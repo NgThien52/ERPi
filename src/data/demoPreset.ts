@@ -21,6 +21,8 @@ export function createEmptyDatabase(): ErpiDatabase {
     bomTemplates: [],
     finishedGoods: [],
     orders: [],
+    warrantyClaims: [],
+    operatingLedger: [],
     logs: [],
     settings: createDefaultSettings(),
   };

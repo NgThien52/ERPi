@@ -1,6 +1,6 @@
 import type { SecurityConfig } from '../security/lockLayer2';
 
-export type TabId = 'dashboard' | 'inventory' | 'assembly' | 'orders' | 'settings';
+export type TabId = 'dashboard' | 'inventory' | 'assembly' | 'orders' | 'warranty_finance' | 'settings';
 
 export type DeliveryIssue =
   | 'Thiếu hàng'
@@ -54,6 +54,7 @@ export interface InventoryBatch {
   conversionFactor: number;
   initialQty: number; // Tổng số lượng quy đổi ra baseUnit
   remainingQty: number; // Tồn kho hiện tại theo baseUnit
+  minStock?: number; // Ngưỡng cảnh báo sắp hết tồn riêng cho lô/vật tư này (mặc định 3)
   totalCost: number; // Tổng tiền nhập lô
   unitCost: number; // Giá vốn thực tế / baseUnit
   supplierRating: number; // 1 - 5
@@ -143,6 +144,34 @@ export type CarrierType = 'SPX' | 'GHTK' | 'ViettelPost' | 'J&T' | 'Grab/Ahamove
 
 export type OrderStatus = 'completed' | 'shipping' | 'cancelled';
 
+export type OrderDeliveryStatus = 'SHIPPING' | 'DELIVERED' | 'RETURNED';
+
+export interface WarrantyClaimRecord {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  productName: string;
+  receivedDate: string;
+  issueDescription: string;
+  resolutionAction: string;
+  repairCost: number;
+  status: 'PROCESSING' | 'COMPLETED';
+  updatedAt: number;
+}
+
+export interface OperatingLedgerRecord {
+  id: string;
+  date: string;
+  type: 'EXPENSE' | 'INCOME';
+  category: string;
+  description: string;
+  amount: number;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
 export interface SalesOrder {
   id: string;
   orderCode: string;
@@ -154,13 +183,17 @@ export interface SalesOrder {
   goodsTotal: number; // Tiền hàng (tách bạch với ship)
   shippingFee: number; // Phí ship thu hộ
   discount: number;
+  depositAmount?: number; // Tiền khách đã đặt cọc trước
+  remainingCod?: number; // Tiền thu hộ (COD) còn lại
+  returnShippingLoss?: number; // Phí ship chịu lỗ khi hoàn đơn
   totalCollect: number; // Tổng thu khách (goodsTotal - discount + shippingFee)
   totalCogs: number;
-  netProfit: number; // goodsTotal - discount - totalCogs
+  netProfit: number; // goodsTotal - discount - totalCogs (hoặc -returnShippingLoss nếu hoàn)
   profitMarginPct: number; // % lợi nhuận
   carrier: CarrierType;
   trackingCode: string;
   status: OrderStatus;
+  deliveryStatus?: OrderDeliveryStatus;
   warrantyMonths?: number;
   warrantyExpiry?: string; // ISO string hạn bảo hành cao nhất trong đơn
   note?: string;
@@ -177,7 +210,7 @@ export interface AuditLog {
   id: string;
   timestamp: string;
   action: AuditAction;
-  entity: 'inbound' | 'overhead' | 'assembly' | 'order' | 'settings';
+  entity: 'inbound' | 'overhead' | 'assembly' | 'order' | 'warranty' | 'finance' | 'settings';
   entityId: string;
   summary: string;
   reason: string;
@@ -208,6 +241,8 @@ export interface ErpiDatabase {
   bomTemplates: BomTemplate[];
   finishedGoods: FinishedGood[];
   orders: SalesOrder[];
+  warrantyClaims?: WarrantyClaimRecord[];
+  operatingLedger?: OperatingLedgerRecord[];
   logs: AuditLog[];
   settings: AppSettings;
   securityConfig?: SecurityConfig;

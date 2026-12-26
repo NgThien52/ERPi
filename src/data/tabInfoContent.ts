@@ -134,6 +134,26 @@ export const TAB_INFO_MAP: Record<TabId, TabInfoSpecification> = {
     workflowTip:
       'Khi chọn hình thức giao Trực tiếp, phí ship tự động đưa về 0đ và đơn chuyển ngay sang trạng thái Hoàn thành.',
   },
+  warranty_finance: {
+    tabId: 'warranty_finance',
+    tabTitle: 'Bảo hành & Thu chi',
+    overview:
+      'Tra cứu nhanh thời hạn bảo hành theo SĐT/Mã đơn, tiếp nhận phiếu sửa chữa RMA và ghi chép Sổ Thu Chi vận hành ngoài đơn hàng.',
+    features: [
+      {
+        name: 'Tra cứu Bảo hành & Tiếp nhận RMA',
+        detail:
+          'Nhập SĐT khách hàng, Tên khách hoặc Mã đơn hàng để xem ngay ngày hết hạn bảo hành và số ngày còn lại. Bấm Tiếp nhận bảo hành để lưu lỗi thực tế, hướng xử lý và chi phí linh kiện bảo hành.',
+      },
+      {
+        name: 'Sổ Thu Chi Vận Hành Ngoài Đơn Hàng',
+        detail:
+          'Ghi nhận các khoản chi (dụng cụ, vật tư đóng gói, phí sàn, quảng cáo) hoặc khoản thu ngoài đơn. Các khoản này tự động hạch toán vào Lợi nhuận ròng trên Tổng quan và xuất kèm trong tệp Excel (.xlsx).',
+      },
+    ],
+    workflowTip:
+      'Mọi chi phí linh kiện bảo hành và thu/chi ngoài đơn đều tự động trừ/cộng vào Lợi nhuận ròng trên Tổng quan để phản ánh đúng lãi thực tế của cửa hàng.',
+  },
   settings: {
     tabId: 'settings',
     tabTitle: 'Cài đặt hệ thống',

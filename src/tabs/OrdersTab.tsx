@@ -13,7 +13,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
-import { CarrierType, OrderLineItem, SalesOrder } from '../types/erpi';
+import { CarrierType, OrderDeliveryStatus, OrderLineItem, SalesOrder } from '../types/erpi';
 import {
   formatDateVN,
   formatNumber,
@@ -27,7 +27,7 @@ import { PinAuditModal } from '../components/PinAuditModal';
 const CARRIERS: CarrierType[] = ['SPX', 'GHTK', 'ViettelPost', 'J&T', 'Grab/Ahamove', 'Trực tiếp'];
 
 export const OrdersTab: React.FC = () => {
-  const { db, createOrder, updateOrder, deleteOrder, showToast } = useErpi();
+  const { db, createOrder, updateOrderDeliveryStatus, updateOrder, deleteOrder, showToast } = useErpi();
 
   // Smart Paste & Customer Info
   const [pasteText, setPasteText] = useState('');
@@ -39,7 +39,13 @@ export const OrdersTab: React.FC = () => {
   const [shippingFee, setShippingFee] = useState(30000);
   const [warrantyMonths, setWarrantyMonths] = useState(6);
   const [discount, setDiscount] = useState(0);
+  const [depositAmount, setDepositAmount] = useState(0);
+  const [deliveryStatus, setDeliveryStatus] = useState<OrderDeliveryStatus>('SHIPPING');
   const [note, setNote] = useState('');
+
+  // Return order modal
+  const [returnTarget, setReturnTarget] = useState<SalesOrder | null>(null);
+  const [returnLossInput, setReturnLossInput] = useState('0');
 
   // Cart items
   const [cart, setCart] = useState<OrderLineItem[]>([]);
@@ -192,11 +198,23 @@ export const OrdersTab: React.FC = () => {
     const totalCogs = cart.reduce((s, i) => s + i.unitCogs * i.qty, 0);
     const netGoods = Math.max(0, goodsTotal - (Number(discount) || 0));
     const totalCollect = netGoods + (Number(shippingFee) || 0);
+    const safeDeposit = Math.max(0, Number(depositAmount) || 0);
+    const remainingCod = Math.max(0, totalCollect - safeDeposit);
     const netProfit = netGoods - totalCogs;
     const marginPct = netGoods > 0 ? Number(((netProfit / netGoods) * 100).toFixed(1)) : 0;
     const isLoss = cart.length > 0 && netProfit < 0;
-    return { goodsTotal, totalCogs, netGoods, totalCollect, netProfit, marginPct, isLoss };
-  }, [cart, discount, shippingFee]);
+    return {
+      goodsTotal,
+      totalCogs,
+      netGoods,
+      totalCollect,
+      safeDeposit,
+      remainingCod,
+      netProfit,
+      marginPct,
+      isLoss,
+    };
+  }, [cart, discount, shippingFee, depositAmount]);
 
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,6 +223,15 @@ export const OrdersTab: React.FC = () => {
       return;
     }
     try {
+      const effectiveStatus: SalesOrder['status'] =
+        deliveryStatus === 'RETURNED'
+          ? 'cancelled'
+          : deliveryStatus === 'DELIVERED' || carrier === 'Trực tiếp'
+            ? 'completed'
+            : 'shipping';
+      const effectiveDeliveryStatus: OrderDeliveryStatus =
+        carrier === 'Trực tiếp' && deliveryStatus === 'SHIPPING' ? 'DELIVERED' : deliveryStatus;
+
       await createOrder({
         customerName,
         customerPhone,
@@ -212,9 +239,11 @@ export const OrdersTab: React.FC = () => {
         items: cart,
         shippingFee: Number(shippingFee) || 0,
         discount: Number(discount) || 0,
+        depositAmount: Number(depositAmount) || 0,
         carrier,
         trackingCode,
-        status: carrier === 'Trực tiếp' ? 'completed' : 'shipping',
+        status: effectiveStatus,
+        deliveryStatus: effectiveDeliveryStatus,
         warrantyMonths,
         note,
       });
@@ -225,6 +254,8 @@ export const OrdersTab: React.FC = () => {
       setCustomerAddress('');
       setTrackingCode('');
       setDiscount(0);
+      setDepositAmount(0);
+      setDeliveryStatus('SHIPPING');
       setNote('');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Lỗi tạo đơn hàng.', 'error');
@@ -608,6 +639,36 @@ export const OrdersTab: React.FC = () => {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tiền khách đặt cọc (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="0"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-right"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trạng thái giao hàng
+                </label>
+                <select
+                  value={deliveryStatus}
+                  onChange={(e) => setDeliveryStatus(e.target.value as OrderDeliveryStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold bg-white"
+                >
+                  <option value="SHIPPING">Đang giao</option>
+                  <option value="DELIVERED">Đã giao &amp; Thu tiền</option>
+                  <option value="RETURNED">Hoàn hàng</option>
+                </select>
+              </div>
+            </div>
+
             <input
               type="text"
               value={note}
@@ -640,9 +701,15 @@ export const OrdersTab: React.FC = () => {
               <span>Phí ship thu hộ (tách bạch):</span>
               <span className="font-semibold">{formatVND(shippingFee)}</span>
             </div>
+            {financials.safeDeposit > 0 && (
+              <div className="flex justify-between text-xs text-emerald-700">
+                <span>Tiền khách đã đặt cọc:</span>
+                <span className="font-bold">−{formatVND(financials.safeDeposit)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm font-extrabold text-[#0284C7] pt-1 border-t border-slate-200">
-              <span>Tổng thu khách (COD / CK):</span>
-              <span>{formatVND(financials.totalCollect)}</span>
+              <span>Tiền thu hộ (COD) còn lại:</span>
+              <span>{formatVND(financials.remainingCod)}</span>
             </div>
             <div className="flex justify-between text-xs pt-1">
               <span className="text-slate-500">
@@ -725,21 +792,40 @@ export const OrdersTab: React.FC = () => {
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="font-mono text-xs font-bold text-[#0284C7]">{o.orderCode}</div>
                         <div className="text-[11px] text-slate-400">{formatDateVN(o.orderDate)}</div>
-                        <span
-                          className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            o.status === 'completed'
-                              ? 'bg-emerald-50 text-[#16A34A]'
+                        {(() => {
+                          const ds: OrderDeliveryStatus =
+                            o.deliveryStatus ||
+                            (o.status === 'cancelled'
+                              ? 'RETURNED'
                               : o.status === 'shipping'
-                                ? 'bg-sky-50 text-[#0284C7]'
-                                : 'bg-red-50 text-[#DC2626]'
-                          }`}
-                        >
-                          {o.status === 'completed'
-                            ? 'Hoàn thành'
-                            : o.status === 'shipping'
-                              ? 'Đang giao'
-                              : 'Đã hủy'}
-                        </span>
+                                ? 'SHIPPING'
+                                : 'DELIVERED');
+                          return (
+                            <select
+                              value={ds}
+                              onChange={(e) => {
+                                const next = e.target.value as OrderDeliveryStatus;
+                                if (next === 'RETURNED') {
+                                  setReturnTarget(o);
+                                  setReturnLossInput(String(o.returnShippingLoss || 0));
+                                } else {
+                                  void updateOrderDeliveryStatus(o.id, next, 0);
+                                }
+                              }}
+                              className={`mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold border outline-none cursor-pointer ${
+                                ds === 'DELIVERED'
+                                  ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
+                                  : ds === 'SHIPPING'
+                                    ? 'bg-sky-50 text-[#0284C7] border-sky-200'
+                                    : 'bg-red-50 text-[#DC2626] border-red-200'
+                              }`}
+                            >
+                              <option value="SHIPPING">Đang giao</option>
+                              <option value="DELIVERED">Đã giao &amp; Thu tiền</option>
+                              <option value="RETURNED">Hoàn hàng</option>
+                            </select>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-[#0F172A]">{o.customerName}</div>
@@ -770,6 +856,11 @@ export const OrdersTab: React.FC = () => {
                         <div className="text-[11px] text-slate-400">
                           Ship: {formatVND(o.shippingFee)}
                         </div>
+                        {(o.depositAmount || 0) > 0 && (
+                          <div className="text-[11px] font-semibold text-emerald-700">
+                            Cọc: {formatVND(o.depositAmount || 0)} • COD: {formatVND(o.remainingCod ?? Math.max(0, o.totalCollect - (o.depositAmount || 0)))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div
@@ -879,6 +970,56 @@ export const OrdersTab: React.FC = () => {
           if (deleteOrderTarget) await deleteOrder(deleteOrderTarget.id, reason, true);
         }}
       />
+
+      {/* Return Order Modal */}
+      {returnTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl p-5 space-y-4">
+            <h3 className="font-bold text-[#0F172A] text-base">
+              Xác nhận Hoàn hàng — {returnTarget.orderCode}
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Hệ thống sẽ tự động <strong>cộng hoàn lại toàn bộ số lượng sản phẩm</strong> của đơn này vào kho, đồng thời loại bỏ doanh thu đơn hoàn khỏi Tổng quan.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Phí ship hoàn đơn chịu lỗ (VNĐ)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={returnLossInput}
+                onChange={(e) => setReturnLossInput(e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateOrderDeliveryStatus(
+                    returnTarget.id,
+                    'RETURNED',
+                    Math.max(0, Number(returnLossInput) || 0)
+                  );
+                  setReturnTarget(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold"
+              >
+                Xác nhận Hoàn hàng &amp; Hoàn kho
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

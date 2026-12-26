@@ -150,16 +150,19 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
           'Tiền hàng thuần (VNĐ)': Math.max(0, o.goodsTotal - o.discount),
           'Phí ship thu hộ (VNĐ)': o.shippingFee,
           'Giảm giá (VNĐ)': o.discount,
+          'Tiền đặt cọc (VNĐ)': o.depositAmount ?? 0,
+          'COD còn lại (VNĐ)': o.remainingCod ?? Math.max(0, o.totalCollect - (o.depositAmount ?? 0)),
+          'Phí ship hoàn lỗ (VNĐ)': o.returnShippingLoss ?? 0,
           'Tổng thu COD (VNĐ)': o.totalCollect,
           'Giá vốn (VNĐ)': o.totalCogs,
           'Lãi ròng (VNĐ)': o.netProfit,
           'Thời hạn bảo hành (tháng)': o.warrantyMonths ?? 0,
-          'Trạng thái':
-            o.status === 'completed'
-              ? 'Hoàn thành'
-              : o.status === 'shipping'
-                ? 'Đang giao'
-                : 'Đã hủy',
+          'Trạng thái giao hàng':
+            o.deliveryStatus === 'RETURNED' || o.status === 'cancelled'
+              ? 'Hoàn hàng'
+              : o.deliveryStatus === 'DELIVERED' || o.status === 'completed'
+                ? 'Đã giao & Thu tiền'
+                : 'Đang giao',
         }))
       : [
           {
@@ -174,16 +177,58 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
             'Tiền hàng thuần (VNĐ)': 0,
             'Phí ship thu hộ (VNĐ)': 0,
             'Giảm giá (VNĐ)': 0,
+            'Tiền đặt cọc (VNĐ)': 0,
+            'COD còn lại (VNĐ)': 0,
+            'Phí ship hoàn lỗ (VNĐ)': 0,
             'Tổng thu COD (VNĐ)': 0,
             'Giá vốn (VNĐ)': 0,
             'Lãi ròng (VNĐ)': 0,
             'Thời hạn bảo hành (tháng)': 0,
-            'Trạng thái': '',
+            'Trạng thái giao hàng': '',
           },
         ];
   const wsOrders = XLSX.utils.json_to_sheet(orderRows);
   wsOrders['!cols'] = autoFitColumns(orderRows);
   XLSX.utils.book_append_sheet(wb, wsOrders, 'Don_Hang');
+
+  // Sheet 5: Thu_Chi_Bao_Hanh
+  const ledgerRows = (db.operatingLedger || [])
+    .filter((e) => !e.deleted)
+    .map((e) => ({
+      'Phân hệ': 'Thu chi vận hành',
+      'Ngày': e.date,
+      'Loại': e.type === 'INCOME' ? 'Khoản thu ngoài đơn' : 'Khoản chi vận hành',
+      'Danh mục / Mã đơn': e.category,
+      'Nội dung': e.description,
+      'Số tiền (VNĐ)': e.type === 'INCOME' ? e.amount : -e.amount,
+      'Trạng thái': 'Đã ghi nhận',
+    }));
+  const rmaRows = (db.warrantyClaims || []).map((c) => ({
+    'Phân hệ': 'Bảo hành RMA',
+    'Ngày': c.receivedDate,
+    'Loại': 'Tiếp nhận bảo hành',
+    'Danh mục / Mã đơn': `${c.orderCode} - ${c.customerName}`,
+    'Nội dung': `${c.productName}: ${c.issueDescription} (${c.resolutionAction})`,
+    'Số tiền (VNĐ)': -(c.repairCost || 0),
+    'Trạng thái': c.status === 'COMPLETED' ? 'Đã trả khách' : 'Đang xử lý',
+  }));
+  const combinedFinanceRows =
+    ledgerRows.length + rmaRows.length > 0
+      ? [...ledgerRows, ...rmaRows]
+      : [
+          {
+            'Phân hệ': '—',
+            'Ngày': '',
+            'Loại': '',
+            'Danh mục / Mã đơn': '',
+            'Nội dung': 'Chưa có dữ liệu thu chi hoặc bảo hành',
+            'Số tiền (VNĐ)': 0,
+            'Trạng thái': '',
+          },
+        ];
+  const wsFinance = XLSX.utils.json_to_sheet(combinedFinanceRows);
+  wsFinance['!cols'] = autoFitColumns(combinedFinanceRows);
+  XLSX.utils.book_append_sheet(wb, wsFinance, 'Thu_Chi_Bao_Hanh');
 
   const dateTag = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `ERPi-Bao-Cao-${dateTag}.xlsx`);
