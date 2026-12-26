@@ -729,16 +729,16 @@ export const SettingsTab: React.FC = () => {
                 </button>
               </div>
             </div>
-            {/* Layer 3: Daily Auto-Snapshots */}
+            {/* Layer 3: Session Open Snapshots (7-day retention) */}
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
                     <History className="w-4 h-4 text-[#0284C7]" />
-                    Lớp 3: Ảnh chụp nhanh định kỳ (Snapshots)
+                    Lớp 3: Bản sao lưu nhanh theo phiên mở (Snapshots)
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Tự động chụp mỗi ngày vào IndexedDB &amp; /erpi_snapshots. Tự tạo bản dự phòng PRE_RESTORE trước khi khôi phục.
+                    Tự động lưu đóng băng toàn bộ dữ liệu mỗi lần mở ứng dụng (nếu có thay đổi) và tự động dọn dẹp sau 7 ngày.
                   </p>
                 </div>
                 <button
@@ -750,32 +750,43 @@ export const SettingsTab: React.FC = () => {
                 </button>
               </div>
               {snapshots.length === 0 ? (
-                <p className="text-xs text-slate-400">Chưa có ảnh chụp nhanh nào.</p>
+                <p className="text-xs text-slate-400">Chưa có bản sao lưu nhanh nào.</p>
               ) : (
                 <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto text-xs">
-                  {snapshots.slice(0, 10).map((s) => (
-                    <div key={s.dateKey} className="py-2 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-bold text-[#0F172A] font-mono">
-                          {s.dateKey}{' '}
-                          <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                            {s.triggerSource}
-                          </span>
+                  {snapshots.slice(0, 15).map((s) => {
+                    const sourceLabel =
+                      s.triggerSource === 'APP_OPEN'
+                        ? 'Tự động khi mở app'
+                        : s.triggerSource === 'PRE_RESTORE'
+                          ? 'Dự phòng trước khôi phục'
+                          : s.triggerSource === 'MANUAL'
+                            ? 'Lưu thủ công'
+                            : 'Tự động hằng ngày';
+                    const keyId = s.snapshotId || s.dateKey;
+                    return (
+                      <div key={keyId} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0F172A]">
+                            {s.createdAt ? formatDateTimeVN(new Date(s.createdAt).toISOString()) : keyId}{' '}
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-[#0369A1] ml-1">
+                              {sourceLabel}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {s.summary.inventoryCount} lô • {s.summary.bomCount} BOM •{' '}
+                            {s.summary.orderCount} đơn ({formatVND(s.summary.totalRevenue)})
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          {s.summary.inventoryCount} lô • {s.summary.bomCount} BOM •{' '}
-                          {s.summary.orderCount} đơn ({formatVND(s.summary.totalRevenue)})
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void restoreFromSnapshot(keyId)}
+                          className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] hover:bg-slate-50 text-xs font-semibold text-[#0284C7] shrink-0"
+                        >
+                          Khôi phục
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void restoreFromSnapshot(s.dateKey)}
-                        className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] hover:bg-slate-50 text-xs font-semibold text-[#0284C7] shrink-0"
-                      >
-                        Khôi phục
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

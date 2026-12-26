@@ -18,6 +18,7 @@ import {
   onValue,
   set,
   get,
+  remove,
   update,
   runTransaction,
   Database,
@@ -190,7 +191,13 @@ export async function saveSnapshotRemote(
   snapshot: DailySnapshot
 ): Promise<void> {
   if (!db || !uid) return;
-  await set(ref(db, `erpi_snapshots/${uid}/${snapshot.dateKey}`), snapshot);
+  const id = snapshot.snapshotId || snapshot.dateKey;
+  await set(ref(db, `erpi_snapshots/${uid}/${id}`), snapshot);
+}
+
+export async function deleteSnapshotRemote(uid: string, snapshotId: string): Promise<void> {
+  if (!db || !uid || !snapshotId) return;
+  await remove(ref(db, `erpi_snapshots/${uid}/${snapshotId}`));
 }
 
 export async function listSnapshotsRemote(uid: string): Promise<DailySnapshot[]> {

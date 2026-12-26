@@ -68,16 +68,36 @@ export async function idbLoadDatabase(key: string): Promise<ErpiDatabase | null>
   }
 }
 
-export async function idbSaveSnapshot<T extends { dateKey: string }>(
+export async function idbSaveSnapshot<T extends { dateKey?: string; snapshotId?: string }>(
   uid: string,
   snapshot: T
 ): Promise<void> {
   try {
     const db = await openErpiIdb();
-    const id = `${uid || 'local'}_${snapshot.dateKey}`;
+    const keyPart = snapshot.snapshotId || snapshot.dateKey || String(Date.now());
+    const id = `${uid || 'local'}_${keyPart}`;
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
       tx.objectStore(STORE_SNAPSHOTS).put({ ...snapshot, id, uid: uid || 'local' });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore IDB errors
+  }
+}
+
+export async function idbDeleteSnapshots(uid: string, snapshotIds: string[]): Promise<void> {
+  if (snapshotIds.length === 0) return;
+  try {
+    const db = await openErpiIdb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
+      const store = tx.objectStore(STORE_SNAPSHOTS);
+      for (const sid of snapshotIds) {
+        store.delete(`${uid || 'local'}_${sid}`);
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

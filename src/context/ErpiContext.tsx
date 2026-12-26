@@ -23,6 +23,7 @@ import {
   initFirebaseLifecycle,
   isFirebaseConfigured,
   listSnapshotsRemote,
+  deleteSnapshotRemote,
   publishPublicWarranty,
   registerWithEmail as firebaseRegisterWithEmail,
   runStockTransaction,
@@ -45,10 +46,12 @@ import {
   idbSaveDatabase,
 } from '../storage/indexedDbStore';
 import {
+  computeDataFingerprint,
   createSnapshotObject,
   DailySnapshot,
-  getTodayDateKey,
+  deleteSnapshotsLocal,
   listSnapshotsLocal,
+  pruneExpiredSnapshots,
   saveSnapshotLocal,
 } from '../storage/snapshotManager';
 import {
@@ -282,6 +285,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [offlineQueueCount, setOfflineQueueCount] = useState<number>(0);
   const [snapshots, setSnapshots] = useState<DailySnapshot[]>([]);
+  const [snapshotsLoaded, setSnapshotsLoaded] = useState<boolean>(false);
 
   const db = isDemoMode ? demoDb : realDb;
 
@@ -373,11 +377,29 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [user, isDemoMode, isOnline, realDb, showToast]
   );
 
+  const pruneAndSyncSnapshots = useCallback(
+    async (uid: string, list: DailySnapshot[]) => {
+      const { kept, removedIds } = pruneExpiredSnapshots(list);
+      if (removedIds.length > 0) {
+        await deleteSnapshotsLocal(uid, removedIds);
+        if (user && isFirebaseConfigured && navigator.onLine) {
+          for (const sid of removedIds) {
+            await deleteSnapshotRemote(user.uid, sid).catch(() => {});
+          }
+        }
+      }
+      setSnapshots(kept);
+      return kept;
+    },
+    [user]
+  );
+
   // Hydrate from IndexedDB & purge expired 30-day trash on startup / uid change
   useEffect(() => {
     const uid = user?.uid || null;
     const key = getRealStorageKey(uid);
     let cancelled = false;
+    setSnapshotsLoaded(false);
     void (async () => {
       const idbData = await idbLoadDatabase(key);
       if (!cancelled && idbData && idbData.settings) {
@@ -385,7 +407,9 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setRealDb(nextDb);
       }
       const localSnaps = await listSnapshotsLocal(uid || 'local');
-      if (!cancelled) setSnapshots(localSnaps);
+      if (!cancelled) {
+        await pruneAndSyncSnapshots(uid || 'local', localSnaps);
+      }
 
       if (uid && isFirebaseConfigured && navigator.onLine) {
         const remoteSnaps = await listSnapshotsRemote(uid);
@@ -394,14 +418,17 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await saveSnapshotLocal(uid, s);
           }
           const merged = await listSnapshotsLocal(uid);
-          if (!cancelled) setSnapshots(merged);
+          if (!cancelled) {
+            await pruneAndSyncSnapshots(uid, merged);
+          }
         }
       }
+      if (!cancelled) setSnapshotsLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [user?.uid]);
+  }, [user?.uid, pruneAndSyncSnapshots]);
 
   // Online / Offline listeners + flush offline queue
   useEffect(() => {
@@ -444,30 +471,49 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [user, showToast]);
 
-  // Layer 3: Auto-Daily Snapshot (once per day in Real Mode when workspace has data)
+  // Layer 3: Auto-Snapshot once per app open (when data changed & 7-day retention)
   useEffect(() => {
-    if (isDemoMode) return;
+    if (isDemoMode || !snapshotsLoaded) return;
+    try {
+      if (sessionStorage.getItem('erpi_session_snapshot_taken') === '1') return;
+    } catch {
+      // Ignore storage errors
+    }
+
     const hasData =
       realDb.products.length > 0 ||
       realDb.batches.length > 0 ||
       realDb.orders.length > 0;
     if (!hasData) return;
 
-    const uid = user?.uid || 'local';
-    const todayKey = getTodayDateKey();
-    const alreadyToday = snapshots.some((s) => s.dateKey === todayKey);
-    if (alreadyToday) return;
+    const fingerprint = computeDataFingerprint(realDb);
+    const latest = snapshots[0];
+    if (latest && latest.dataFingerprint === fingerprint) {
+      try {
+        sessionStorage.setItem('erpi_session_snapshot_taken', '1');
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
 
-    const snap = createSnapshotObject(realDb, 'AUTO_DAILY');
+    const uid = user?.uid || 'local';
+    const snap = createSnapshotObject(realDb, 'APP_OPEN');
+    try {
+      sessionStorage.setItem('erpi_session_snapshot_taken', '1');
+    } catch {
+      // Ignore storage errors
+    }
+
     void (async () => {
       await saveSnapshotLocal(uid, snap);
       if (user && isFirebaseConfigured && navigator.onLine) {
         await saveSnapshotRemote(user.uid, snap).catch(() => {});
       }
       const updated = await listSnapshotsLocal(uid);
-      setSnapshots(updated);
+      await pruneAndSyncSnapshots(uid, updated);
     })();
-  }, [isDemoMode, realDb, user, snapshots]);
+  }, [isDemoMode, snapshotsLoaded, realDb, user, snapshots, pruneAndSyncSnapshots]);
 
   // Firebase Connection Lifecycle (goOffline after 60s hidden)
   useEffect(() => {
