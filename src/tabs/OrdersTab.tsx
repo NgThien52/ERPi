@@ -11,6 +11,9 @@ import {
   Pencil,
   CheckCircle2,
   FileSpreadsheet,
+  Image as ImageIcon,
+  Download,
+  X,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { CarrierType, OrderDeliveryStatus, OrderLineItem, SalesOrder } from '../types/erpi';
@@ -22,6 +25,7 @@ import {
   parseSmartPaste,
 } from '../utils/format';
 import { exportFullErpiExcel } from '../utils/excelExporter';
+import { downloadWarrantyCardPng, renderWarrantyCardDataUrl } from '../utils/warrantyCardCanvas';
 import { PinAuditModal } from '../components/PinAuditModal';
 
 const CARRIERS: CarrierType[] = ['SPX', 'GHTK', 'ViettelPost', 'J&T', 'Grab/Ahamove', 'Trực tiếp'];
@@ -41,7 +45,13 @@ export const OrdersTab: React.FC = () => {
   const [discount, setDiscount] = useState(0);
   const [depositAmount, setDepositAmount] = useState(0);
   const [deliveryStatus, setDeliveryStatus] = useState<OrderDeliveryStatus>('SHIPPING');
+  const [isDebt, setIsDebt] = useState(false);
+  const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
+
+  // Warranty card preview modal
+  const [warrantyPreviewOrder, setWarrantyPreviewOrder] = useState<SalesOrder | null>(null);
+  const [warrantyPreviewUrl, setWarrantyPreviewUrl] = useState('');
 
   // Return order modal
   const [returnTarget, setReturnTarget] = useState<SalesOrder | null>(null);
@@ -240,6 +250,8 @@ export const OrdersTab: React.FC = () => {
         shippingFee: Number(shippingFee) || 0,
         discount: Number(discount) || 0,
         depositAmount: Number(depositAmount) || 0,
+        isDebt,
+        dueDate: dueDate || undefined,
         carrier,
         trackingCode,
         status: effectiveStatus,
@@ -255,6 +267,8 @@ export const OrdersTab: React.FC = () => {
       setTrackingCode('');
       setDiscount(0);
       setDepositAmount(0);
+      setIsDebt(false);
+      setDueDate('');
       setDeliveryStatus('SHIPPING');
       setNote('');
     } catch (err) {
@@ -669,6 +683,29 @@ export const OrdersTab: React.FC = () => {
               </div>
             </div>
 
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isDebt}
+                  onChange={(e) => setIsDebt(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Ghi nợ / Thanh toán một phần (đẩy phần còn lại vào Sổ Công nợ)
+              </label>
+              {isDebt && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-500 shrink-0">Hẹn thanh toán:</span>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] text-xs bg-white"
+                  />
+                </div>
+              )}
+            </div>
+
             <input
               type="text"
               value={note}
@@ -877,6 +914,18 @@ export const OrdersTab: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
+                              setWarrantyPreviewOrder(o);
+                              setWarrantyPreviewUrl(renderWarrantyCardDataUrl(o, db.settings));
+                            }}
+                            className="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#1D4ED8] text-[11px] font-semibold inline-flex items-center gap-1"
+                            title="Xuất ảnh Phiếu bảo hành & Xác nhận đơn (.png)"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            Ảnh phiếu BH
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
                               setEditOrder(o);
                               setEditTracking(o.trackingCode);
                               setEditStatus(o.status);
@@ -1015,6 +1064,53 @@ export const OrdersTab: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold"
               >
                 Xác nhận Hoàn hàng &amp; Hoàn kho
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Warranty Card PNG Preview Modal */}
+      {warrantyPreviewOrder && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between">
+              <h3 className="font-bold text-[#0F172A] text-sm flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#1D4ED8]" />
+                Ảnh Phiếu Bảo Hành — {warrantyPreviewOrder.orderCode}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setWarrantyPreviewOrder(null)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#DCE2EA] overflow-y-auto flex justify-center">
+              {warrantyPreviewUrl && (
+                <img
+                  src={warrantyPreviewUrl}
+                  alt={`Phiếu bảo hành ${warrantyPreviewOrder.orderCode}`}
+                  className="max-h-[60vh] rounded-xl shadow-md border border-slate-300"
+                />
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t border-[#E2E8F0] flex justify-end gap-2 bg-white">
+              <button
+                type="button"
+                onClick={() => setWarrantyPreviewOrder(null)}
+                className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadWarrantyCardPng(warrantyPreviewOrder, db.settings)}
+                className="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4" />
+                Tải ảnh về máy (.png)
               </button>
             </div>
           </div>

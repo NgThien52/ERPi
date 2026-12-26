@@ -172,6 +172,42 @@ export interface OperatingLedgerRecord {
   deleted?: boolean;
 }
 
+export interface DefectiveSupplierItem {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  itemName: string;
+  supplierName: string;
+  defectQuantity: number;
+  unitCost: number;
+  defectReason: string;
+  status: 'PENDING_EXCHANGE' | 'EXCHANGED' | 'REFUNDED';
+  reportedAt: number;
+  resolvedAt?: number | null;
+}
+
+export type DebtDirection = 'RECEIVABLE' | 'PAYABLE';
+
+export interface DebtLedgerRecord {
+  id: string;
+  direction: DebtDirection;
+  partnerName: string;
+  partnerPhone: string;
+  referenceCode: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingDebt: number;
+  dueDate?: string;
+  status: 'OPEN' | 'PARTIAL' | 'SETTLED';
+  paymentHistory: {
+    paymentId: string;
+    paidAt: string;
+    amount: number;
+    note: string;
+  }[];
+  updatedAt: number;
+}
+
 export interface SalesOrder {
   id: string;
   orderCode: string;
@@ -243,6 +279,8 @@ export interface ErpiDatabase {
   orders: SalesOrder[];
   warrantyClaims?: WarrantyClaimRecord[];
   operatingLedger?: OperatingLedgerRecord[];
+  defectiveItems?: DefectiveSupplierItem[];
+  debtLedger?: DebtLedgerRecord[];
   logs: AuditLog[];
   settings: AppSettings;
   securityConfig?: SecurityConfig;

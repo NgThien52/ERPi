@@ -23,6 +23,8 @@ export function createEmptyDatabase(): ErpiDatabase {
     orders: [],
     warrantyClaims: [],
     operatingLedger: [],
+    defectiveItems: [],
+    debtLedger: [],
     logs: [],
     settings: createDefaultSettings(),
   };

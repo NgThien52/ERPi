@@ -230,6 +230,76 @@ export function exportFullErpiExcel(db: ErpiDatabase): void {
   wsFinance['!cols'] = autoFitColumns(combinedFinanceRows);
   XLSX.utils.book_append_sheet(wb, wsFinance, 'Thu_Chi_Bao_Hanh');
 
+  // Sheet 6: Cong_No_Doi_Tac
+  const debtRows =
+    (db.debtLedger || []).length > 0
+      ? (db.debtLedger || []).map((d) => ({
+          'Loại công nợ': d.direction === 'RECEIVABLE' ? 'Phải thu khách' : 'Phải trả NCC',
+          'Đối tác': d.partnerName,
+          'SĐT': d.partnerPhone || '',
+          'Mã tham chiếu': d.referenceCode,
+          'Tổng gốc (VNĐ)': d.totalAmount,
+          'Đã thanh toán (VNĐ)': d.paidAmount,
+          'Còn nợ (VNĐ)': d.remainingDebt,
+          'Hạn thanh toán': d.dueDate || '',
+          'Trạng thái':
+            d.status === 'SETTLED'
+              ? 'Đã tất toán'
+              : d.status === 'PARTIAL'
+                ? 'Trả một phần'
+                : 'Chưa trả',
+        }))
+      : [
+          {
+            'Loại công nợ': '—',
+            'Đối tác': 'Chưa có công nợ',
+            'SĐT': '',
+            'Mã tham chiếu': '',
+            'Tổng gốc (VNĐ)': 0,
+            'Đã thanh toán (VNĐ)': 0,
+            'Còn nợ (VNĐ)': 0,
+            'Hạn thanh toán': '',
+            'Trạng thái': '',
+          },
+        ];
+  const wsDebts = XLSX.utils.json_to_sheet(debtRows);
+  wsDebts['!cols'] = autoFitColumns(debtRows);
+  XLSX.utils.book_append_sheet(wb, wsDebts, 'Cong_No_Doi_Tac');
+
+  // Sheet 7: Hang_Loi_NCC
+  const defectRows =
+    (db.defectiveItems || []).length > 0
+      ? (db.defectiveItems || []).map((d) => ({
+          'Mã lô': d.lotCode,
+          'Tên vật tư': d.itemName,
+          'Nhà cung cấp': d.supplierName,
+          'SL lỗi': d.defectQuantity,
+          'Đơn giá vốn (VNĐ)': d.unitCost,
+          'Giá trị lỗi (VNĐ)': Math.round(d.defectQuantity * d.unitCost),
+          'Mô tả lỗi': d.defectReason,
+          'Trạng thái':
+            d.status === 'EXCHANGED'
+              ? 'Đã đổi hàng mới'
+              : d.status === 'REFUNDED'
+                ? 'Đã hoàn tiền'
+                : 'Chờ đổi trả',
+        }))
+      : [
+          {
+            'Mã lô': '—',
+            'Tên vật tư': 'Chưa có hàng lỗi NCC',
+            'Nhà cung cấp': '',
+            'SL lỗi': 0,
+            'Đơn giá vốn (VNĐ)': 0,
+            'Giá trị lỗi (VNĐ)': 0,
+            'Mô tả lỗi': '',
+            'Trạng thái': '',
+          },
+        ];
+  const wsDefects = XLSX.utils.json_to_sheet(defectRows);
+  wsDefects['!cols'] = autoFitColumns(defectRows);
+  XLSX.utils.book_append_sheet(wb, wsDefects, 'Hang_Loi_NCC');
+
   const dateTag = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `ERPi-Bao-Cao-${dateTag}.xlsx`);
 }

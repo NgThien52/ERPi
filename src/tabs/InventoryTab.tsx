@@ -44,6 +44,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     db,
     addInboundBatch,
     adjustBatchStock,
+    reportDefectiveBatchItem,
+    resolveDefectiveItem,
     updateInboundBatch,
     deleteInboundBatch,
     addOverhead,
@@ -53,7 +55,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     showToast,
   } = useErpi();
 
-  const [subTab, setSubTab] = useState<'materials' | 'overhead' | 'finished'>('materials');
+  const [subTab, setSubTab] = useState<'materials' | 'overhead' | 'finished' | 'defects'>('materials');
   const [selectedCat, setSelectedCat] = useState<string>('all');
   const [search, setSearch] = useState('');
 
@@ -65,9 +67,17 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const [inConversion, setInConversion] = useState('1');
   const [inTotalCost, setInTotalCost] = useState('');
   const [inMinStock, setInMinStock] = useState('3');
+  const [inIsDebt, setInIsDebt] = useState(false);
+  const [inPaidAmount, setInPaidAmount] = useState('0');
+  const [inDueDate, setInDueDate] = useState('');
   const [inRating, setInRating] = useState(5);
   const [inIssues, setInIssues] = useState<DeliveryIssue[]>([]);
   const [inNote, setInNote] = useState('');
+
+  // Defective supplier item modal state
+  const [defectTargetBatch, setDefectTargetBatch] = useState<InventoryBatch | null>(null);
+  const [defectQtyInput, setDefectQtyInput] = useState('1');
+  const [defectReasonInput, setDefectReasonInput] = useState('');
 
   // Physical stock audit modal state
   const [showStockAuditModal, setShowStockAuditModal] = useState(false);
@@ -183,6 +193,9 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
       conversionFactor: conv,
       totalCost: cost,
       minStock: Math.max(0, Number(inMinStock) || 0),
+      isDebt: inIsDebt,
+      paidAmount: inIsDebt ? Math.max(0, Number(inPaidAmount) || 0) : cost,
+      dueDate: inDueDate || undefined,
       supplierRating: inRating,
       deliveryIssues: inIssues,
       note: inNote,
@@ -190,6 +203,9 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     setShowInboundModal(false);
     setInPurchaseQty('1');
     setInTotalCost('');
+    setInIsDebt(false);
+    setInPaidAmount('0');
+    setInDueDate('');
     setInRating(5);
     setInIssues([]);
     setInNote('');
@@ -257,6 +273,18 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
           >
             <Cpu className="w-4 h-4" />
             Thành phẩm ({db.finishedGoods.filter((f) => !f.deleted).reduce((s, f) => s + f.remainingQty, 0)})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('defects')}
+            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+              subTab === 'defects'
+                ? 'bg-[#DC2626] text-white'
+                : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4" />
+            Hàng lỗi NCC ({(db.defectiveItems || []).filter((d) => d.status === 'PENDING_EXCHANGE').length})
           </button>
         </div>
 
@@ -440,6 +468,20 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
+                              {batch.remainingQty > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDefectTargetBatch(batch);
+                                    setDefectQtyInput('1');
+                                    setDefectReasonInput('');
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold"
+                                  title="Tách hàng lỗi chờ đổi trả NCC"
+                                >
+                                  Tách hàng lỗi
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -684,6 +726,84 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         </div>
       )}
 
+      {/* SUB-TAB 4: DEFECTIVE SUPPLIER ITEMS */}
+      {subTab === 'defects' && (
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-[#0F172A] text-sm">
+                Danh sách Hàng lỗi chờ đổi trả Nhà cung cấp ({(db.defectiveItems || []).length})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Hàng lỗi đã tách khỏi tồn kho khả dụng để tránh bốc nhầm khi lắp ráp.
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="py-3 px-4 text-left font-semibold">Lô / Vật tư</th>
+                  <th className="py-3 px-4 text-left font-semibold">Nhà cung cấp</th>
+                  <th className="py-3 px-4 text-right font-semibold">SL lỗi</th>
+                  <th className="py-3 px-4 text-right font-semibold">Giá trị</th>
+                  <th className="py-3 px-4 text-left font-semibold">Mô tả lỗi</th>
+                  <th className="py-3 px-4 text-right font-semibold">Xử lý đổi trả</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(db.defectiveItems || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      Chưa có hàng lỗi nào được tách từ kho.
+                    </td>
+                  </tr>
+                ) : (
+                  (db.defectiveItems || []).map((d) => (
+                    <tr key={d.id} className="hover:bg-slate-50/60">
+                      <td className="py-3 px-4">
+                        <div className="font-mono text-xs font-bold text-[#0284C7]">{d.lotCode}</div>
+                        <div className="font-semibold text-[#0F172A] text-xs">{d.itemName}</div>
+                      </td>
+                      <td className="py-3 px-4 text-xs font-semibold text-slate-700">{d.supplierName}</td>
+                      <td className="py-3 px-4 text-right font-bold text-[#DC2626]">{d.defectQuantity}</td>
+                      <td className="py-3 px-4 text-right font-semibold text-slate-700">
+                        {formatVND(d.defectQuantity * d.unitCost)}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600">{d.defectReason}</td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {d.status === 'PENDING_EXCHANGE' ? (
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void resolveDefectiveItem(d.id, 'EXCHANGED')}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#16A34A] text-xs font-semibold"
+                            >
+                              Đã nhận hàng đổi mới
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void resolveDefectiveItem(d.id, 'REFUNDED')}
+                              className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#1D4ED8] text-xs font-semibold"
+                            >
+                              Đã trừ tiền / Hoàn tiền
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+                            {d.status === 'EXCHANGED' ? 'Đã đổi hàng mới' : 'Đã hoàn tiền'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: 1-TAP INBOUND FORM */}
       {showInboundModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -844,6 +964,45 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               </div>
 
               {/* Supplier Rating & Delivery Issues */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={inIsDebt}
+                    onChange={(e) => setInIsDebt(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Ghi nợ Nhà cung cấp (thanh toán gối đầu / một phần)
+                </label>
+                {inIsDebt && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Đã trả trước (VNĐ)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={inPaidAmount}
+                        onChange={(e) => setInPaidAmount(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-xs bg-white font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Hẹn thanh toán
+                      </label>
+                      <input
+                        type="date"
+                        value={inDueDate}
+                        onChange={(e) => setInDueDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="border-t border-[#E2E8F0] pt-3 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700">
@@ -1170,6 +1329,90 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                     className="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
                   >
                     Xác nhận cân bằng kho
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Report Defective Supplier Item Modal */}
+      {defectTargetBatch && (() => {
+        const defectProd = db.products.find((p) => p.id === defectTargetBatch.productId);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+                <h3 className="font-bold text-[#0F172A] text-sm">
+                  Tách hàng lỗi — {defectTargetBatch.batchCode}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDefectTargetBatch(null)}
+                  className="text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const qty = Number(defectQtyInput);
+                  await reportDefectiveBatchItem(
+                    defectTargetBatch.id,
+                    qty,
+                    defectReasonInput.trim() || 'Lỗi kỹ thuật đầu vào'
+                  );
+                  setDefectTargetBatch(null);
+                }}
+                className="p-5 space-y-3"
+              >
+                <div className="text-xs text-slate-600">
+                  Sản phẩm: <strong>{defectProd?.name}</strong> (Tồn khả dụng:{' '}
+                  <strong>{defectTargetBatch.remainingQty} {defectProd?.baseUnit}</strong>)
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Số lượng hàng lỗi cần tách ({defectProd?.baseUnit || 'đv'})
+                  </label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={defectTargetBatch.remainingQty}
+                    step="any"
+                    value={defectQtyInput}
+                    onChange={(e) => setDefectQtyInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Mô tả lỗi kỹ thuật
+                  </label>
+                  <input
+                    type="text"
+                    value={defectReasonInput}
+                    onChange={(e) => setDefectReasonInput(e.target.value)}
+                    placeholder="VD: Sụt áp dưới ngưỡng, lỗi mạch bảo vệ..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDefectTargetBatch(null)}
+                    className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold"
+                  >
+                    Xác nhận tách hàng lỗi
                   </button>
                 </div>
               </form>

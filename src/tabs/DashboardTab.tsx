@@ -210,6 +210,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ onQuickInbound }) =>
             Vật tư: {formatVND(summary.kpi.rawMaterialCapital)} • Thành phẩm:{' '}
             {formatVND(summary.kpi.finishedProductCapital)}
           </div>
+          {(summary.kpi.totalReceivable > 0 || summary.kpi.totalPayable > 0) && (
+            <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-xs font-semibold">
+              <span className="text-[#1D4ED8]">
+                Phải thu: {formatVND(summary.kpi.totalReceivable)}
+              </span>
+              <span className="text-[#DC2626]">
+                • Phải trả: {formatVND(summary.kpi.totalPayable)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* KPI 4: Hiệu quả đơn hàng (MỚI) */}

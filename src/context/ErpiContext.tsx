@@ -7,6 +7,8 @@ import {
   AuditLog,
   BomTemplate,
   CategoryItem,
+  DebtLedgerRecord,
+  DefectiveSupplierItem,
   DeliveryIssue,
   ErpiDatabase,
   FinishedGood,
@@ -133,11 +135,16 @@ interface ErpiContextValue {
     conversionFactor: number;
     totalCost: number;
     minStock?: number;
+    isDebt?: boolean;
+    paidAmount?: number;
+    dueDate?: string;
     supplierRating: number;
     deliveryIssues: DeliveryIssue[];
     note?: string;
   }) => Promise<InventoryBatch>;
   adjustBatchStock: (batchId: string, actualQty: number, reason: string) => Promise<void>;
+  reportDefectiveBatchItem: (lotId: string, defectQty: number, defectReason: string) => Promise<void>;
+  resolveDefectiveItem: (defectiveId: string, resolution: 'EXCHANGED' | 'REFUNDED') => Promise<void>;
   updateInboundBatch: (
     id: string,
     patch: Partial<Pick<InventoryBatch, 'remainingQty' | 'minStock' | 'totalCost' | 'unitCost' | 'note'>>,
@@ -173,6 +180,8 @@ interface ErpiContextValue {
     shippingFee: number;
     discount: number;
     depositAmount?: number;
+    isDebt?: boolean;
+    dueDate?: string;
     carrier: SalesOrder['carrier'];
     trackingCode: string;
     status: SalesOrder['status'];
@@ -206,6 +215,8 @@ interface ErpiContextValue {
   ) => Promise<void>;
   addOperatingLedgerEntry: (input: Omit<OperatingLedgerRecord, 'id' | 'updatedAt'>) => Promise<void>;
   deleteOperatingLedgerEntry: (id: string) => Promise<void>;
+  // Debt Ledger (A/R & A/P)
+  recordDebtPayment: (debtId: string, amount: number, note?: string) => Promise<void>;
   // Settings & Catalogs
   saveCategory: (cat: CategoryItem) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
@@ -362,6 +373,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (next.orders !== realDb.orders) patch.orders = next.orders;
         if (next.warrantyClaims !== realDb.warrantyClaims) patch.warrantyClaims = next.warrantyClaims;
         if (next.operatingLedger !== realDb.operatingLedger) patch.operatingLedger = next.operatingLedger;
+        if (next.defectiveItems !== realDb.defectiveItems) patch.defectiveItems = next.defectiveItems;
+        if (next.debtLedger !== realDb.debtLedger) patch.debtLedger = next.debtLedger;
         if (next.logs !== realDb.logs) patch.logs = next.logs;
         if (next.settings !== realDb.settings) patch.settings = next.settings;
 
@@ -1285,10 +1298,37 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       batch
     );
 
+    let nextDebtLedger = db.debtLedger || [];
+    if (input.isDebt) {
+      const paid = Math.max(0, Math.min(input.totalCost, input.paidAmount ?? 0));
+      const rem = Math.max(0, input.totalCost - paid);
+      if (rem > 0) {
+        const debtRec: DebtLedgerRecord = {
+          id: generateId('debt'),
+          direction: 'PAYABLE',
+          partnerName: supplier.name,
+          partnerPhone: supplier.phone || '',
+          referenceCode: batchCode,
+          totalAmount: input.totalCost,
+          paidAmount: paid,
+          remainingDebt: rem,
+          dueDate: input.dueDate || undefined,
+          status: paid > 0 ? 'PARTIAL' : 'OPEN',
+          paymentHistory:
+            paid > 0
+              ? [{ paymentId: generateId('pay'), paidAt: now.toISOString(), amount: paid, note: 'Trả trước khi nhập kho' }]
+              : [],
+          updatedAt: now.getTime(),
+        };
+        nextDebtLedger = [debtRec, ...nextDebtLedger];
+      }
+    }
+
     await persistDb({
       ...db,
       suppliers: updatedSuppliers,
       batches: [batch, ...db.batches],
+      debtLedger: nextDebtLedger,
       logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
 
@@ -1667,11 +1707,34 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       order
     );
 
+    let nextDebtLedger = db.debtLedger || [];
+    if (input.isDebt && remainingCod > 0) {
+      const debtRec: DebtLedgerRecord = {
+        id: generateId('debt'),
+        direction: 'RECEIVABLE',
+        partnerName: order.customerName,
+        partnerPhone: order.customerPhone,
+        referenceCode: orderCode,
+        totalAmount: totalCollect,
+        paidAmount: depositAmount,
+        remainingDebt: remainingCod,
+        dueDate: input.dueDate || undefined,
+        status: depositAmount > 0 ? 'PARTIAL' : 'OPEN',
+        paymentHistory:
+          depositAmount > 0
+            ? [{ paymentId: generateId('pay'), paidAt: now.toISOString(), amount: depositAmount, note: 'Khách trả trước khi tạo đơn' }]
+            : [],
+        updatedAt: now.getTime(),
+      };
+      nextDebtLedger = [debtRec, ...nextDebtLedger];
+    }
+
     await persistDb({
       ...db,
       batches: nextBatches,
       finishedGoods: nextFg,
       orders: [order, ...db.orders],
+      debtLedger: nextDebtLedger,
       logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
     });
 
@@ -2028,6 +2091,171 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('Đã xóa phiếu thu/chi.');
   };
 
+  // --- SUPPLIER DEFECTIVE RMA ---
+  const reportDefectiveBatchItem: ErpiContextValue['reportDefectiveBatchItem'] = async (
+    lotId,
+    defectQty,
+    defectReason
+  ) => {
+    const batch = db.batches.find((b) => b.id === lotId);
+    if (!batch) return;
+    if (defectQty <= 0 || defectQty > batch.remainingQty) {
+      showToast('Số lượng hàng lỗi không hợp lệ hoặc vượt quá tồn kho khả dụng.', 'error');
+      return;
+    }
+    const prod = db.products.find((p) => p.id === batch.productId);
+    const sup = db.suppliers.find((s) => s.id === batch.supplierId);
+    const item: DefectiveSupplierItem = {
+      id: generateId('def'),
+      lotId: batch.id,
+      lotCode: batch.batchCode,
+      itemName: prod?.name || batch.batchCode,
+      supplierName: sup?.name || 'Nhà cung cấp',
+      defectQuantity: defectQty,
+      unitCost: batch.unitCost,
+      defectReason: defectReason.trim() || 'Lỗi kỹ thuật đầu vào',
+      status: 'PENDING_EXCHANGE',
+      reportedAt: Date.now(),
+      resolvedAt: null,
+    };
+    const log = makeLog(
+      'UPDATE',
+      'inbound',
+      batch.id,
+      `Tách ${defectQty} ${prod?.baseUnit || ''} hàng lỗi từ lô ${batch.batchCode} (NCC: ${item.supplierName})`,
+      item.defectReason,
+      { remainingQty: batch.remainingQty },
+      { remainingQty: batch.remainingQty - defectQty, defectiveItem: item }
+    );
+    await persistDb({
+      ...db,
+      batches: db.batches.map((b) =>
+        b.id === lotId
+          ? { ...b, remainingQty: Math.max(0, Number((b.remainingQty - defectQty).toFixed(4))), updatedAt: Date.now() }
+          : b
+      ),
+      defectiveItems: [item, ...(db.defectiveItems || [])],
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(`Đã tách ${defectQty} hàng lỗi từ ${batch.batchCode} sang danh sách chờ đổi trả NCC.`);
+  };
+
+  const resolveDefectiveItem: ErpiContextValue['resolveDefectiveItem'] = async (
+    defectiveId,
+    resolution
+  ) => {
+    const existing = (db.defectiveItems || []).find((d) => d.id === defectiveId);
+    if (!existing || existing.status !== 'PENDING_EXCHANGE') return;
+
+    let nextBatches = db.batches;
+    let nextLedger = db.operatingLedger || [];
+
+    if (resolution === 'EXCHANGED') {
+      nextBatches = db.batches.map((b) =>
+        b.id === existing.lotId
+          ? {
+              ...b,
+              remainingQty: Number((b.remainingQty + existing.defectQuantity).toFixed(4)),
+              updatedAt: Date.now(),
+            }
+          : b
+      );
+    } else {
+      const refundAmount = Math.round(existing.defectQuantity * existing.unitCost);
+      if (refundAmount > 0) {
+        const finEntry: OperatingLedgerRecord = {
+          id: generateId('fin'),
+          date: new Date().toISOString().slice(0, 10),
+          type: 'INCOME',
+          category: 'Hoàn tiền hàng lỗi NCC',
+          description: `NCC ${existing.supplierName} hoàn/trừ tiền ${existing.defectQuantity}x ${existing.itemName} (${existing.lotCode})`,
+          amount: refundAmount,
+          updatedAt: Date.now(),
+        };
+        nextLedger = [finEntry, ...nextLedger];
+      }
+    }
+
+    const log = makeLog(
+      'UPDATE',
+      'inbound',
+      defectiveId,
+      resolution === 'EXCHANGED'
+        ? `NCC ${existing.supplierName} đã đổi mới ${existing.defectQuantity}x ${existing.itemName} vào lô ${existing.lotCode}`
+        : `NCC ${existing.supplierName} đã hoàn tiền ${Math.round(existing.defectQuantity * existing.unitCost).toLocaleString('vi-VN')}đ cho hàng lỗi ${existing.lotCode}`,
+      'Xử lý đổi trả hàng lỗi nhà cung cấp',
+      existing,
+      { ...existing, status: resolution }
+    );
+
+    await persistDb({
+      ...db,
+      batches: nextBatches,
+      operatingLedger: nextLedger,
+      defectiveItems: (db.defectiveItems || []).map((d) =>
+        d.id === defectiveId ? { ...d, status: resolution, resolvedAt: Date.now() } : d
+      ),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(
+      resolution === 'EXCHANGED'
+        ? `Đã cộng hoàn ${existing.defectQuantity} linh kiện mới vào lô ${existing.lotCode}.`
+        : 'Đã ghi nhận hoàn tiền hàng lỗi vào Sổ thu chi.'
+    );
+  };
+
+  // --- DEBT LEDGER PAYMENTS ---
+  const recordDebtPayment: ErpiContextValue['recordDebtPayment'] = async (
+    debtId,
+    amount,
+    note = ''
+  ) => {
+    const existing = (db.debtLedger || []).find((d) => d.id === debtId);
+    if (!existing || amount <= 0) return;
+    const pay = Math.min(existing.remainingDebt, Math.round(amount));
+    const nextPaid = existing.paidAmount + pay;
+    const nextRem = Math.max(0, existing.totalAmount - nextPaid);
+    const nextStatus: DebtLedgerRecord['status'] = nextRem === 0 ? 'SETTLED' : 'PARTIAL';
+
+    const nextRecord: DebtLedgerRecord = {
+      ...existing,
+      paidAmount: nextPaid,
+      remainingDebt: nextRem,
+      status: nextStatus,
+      paymentHistory: [
+        {
+          paymentId: generateId('pay'),
+          paidAt: new Date().toISOString(),
+          amount: pay,
+          note: note.trim() || (nextRem === 0 ? 'Tất toán công nợ' : 'Thanh toán một phần'),
+        },
+        ...existing.paymentHistory,
+      ],
+      updatedAt: Date.now(),
+    };
+
+    const log = makeLog(
+      'UPDATE',
+      'finance',
+      debtId,
+      `${existing.direction === 'RECEIVABLE' ? 'Thu nợ khách' : 'Trả nợ NCC'} ${existing.partnerName} (${existing.referenceCode}): ${pay.toLocaleString('vi-VN')}đ — Còn nợ: ${nextRem.toLocaleString('vi-VN')}đ`,
+      nextRecord.paymentHistory[0].note,
+      existing,
+      nextRecord
+    );
+
+    await persistDb({
+      ...db,
+      debtLedger: (db.debtLedger || []).map((d) => (d.id === debtId ? nextRecord : d)),
+      logs: [log, ...db.logs].slice(0, AUDIT_LOG_POLICY.MAX_ENTRIES),
+    });
+    showToast(
+      nextRem === 0
+        ? `Đã tất toán công nợ ${existing.partnerName} (${existing.referenceCode}).`
+        : `Đã ghi nhận thanh toán ${pay.toLocaleString('vi-VN')}đ.`
+    );
+  };
+
   // --- CATALOGS & SETTINGS ---
   const saveCategory = async (cat: CategoryItem) => {
     const exists = db.categories.some((c) => c.id === cat.id);
@@ -2363,6 +2591,8 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatePin,
         addInboundBatch,
         adjustBatchStock,
+        reportDefectiveBatchItem,
+        resolveDefectiveItem,
         updateInboundBatch,
         deleteInboundBatch,
         addOverhead,
@@ -2378,6 +2608,7 @@ export const ErpiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateWarrantyClaimStatus,
         addOperatingLedgerEntry,
         deleteOperatingLedgerEntry,
+        recordDebtPayment,
         saveCategory,
         deleteCategory,
         saveSupplier,

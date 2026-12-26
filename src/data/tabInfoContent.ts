@@ -146,9 +146,9 @@ export const TAB_INFO_MAP: Record<TabId, TabInfoSpecification> = {
           'Nhập SĐT khách hàng, Tên khách hoặc Mã đơn hàng để xem ngay ngày hết hạn bảo hành và số ngày còn lại. Bấm Tiếp nhận bảo hành để lưu lỗi thực tế, hướng xử lý và chi phí linh kiện bảo hành.',
       },
       {
-        name: 'Sổ Thu Chi Vận Hành Ngoài Đơn Hàng',
+        name: 'Sổ Thu Chi Vận Hành & Công Nợ Đối Tác',
         detail:
-          'Ghi nhận các khoản chi (dụng cụ, vật tư đóng gói, phí sàn, quảng cáo) hoặc khoản thu ngoài đơn. Các khoản này tự động hạch toán vào Lợi nhuận ròng trên Tổng quan và xuất kèm trong tệp Excel (.xlsx).',
+          'Ghi nhận các khoản chi/thu ngoài đơn hàng (tự động hạch toán vào Lợi nhuận ròng) và theo dõi Công nợ Phải thu khách / Phải trả Nhà cung cấp với thanh toán nhiều đợt.',
       },
     ],
     workflowTip:

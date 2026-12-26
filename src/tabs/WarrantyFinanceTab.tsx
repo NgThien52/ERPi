@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
-import { SalesOrder } from '../types/erpi';
+import { DebtLedgerRecord, SalesOrder } from '../types/erpi';
 import { formatDateVN, formatVND } from '../utils/format';
 
 const LEDGER_CATEGORIES = [
@@ -30,6 +30,7 @@ export const WarrantyFinanceTab: React.FC = () => {
     updateWarrantyClaimStatus,
     addOperatingLedgerEntry,
     deleteOperatingLedgerEntry,
+    recordDebtPayment,
     showToast,
   } = useErpi();
 
@@ -48,6 +49,11 @@ export const WarrantyFinanceTab: React.FC = () => {
   const [ledgerAmount, setLedgerAmount] = useState('');
   const [ledgerDate, setLedgerDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [ledgerDesc, setLedgerDesc] = useState('');
+
+  // --- SECTION 3: DEBT LEDGER ---
+  const [payDebtTarget, setPayDebtTarget] = useState<DebtLedgerRecord | null>(null);
+  const [payAmountInput, setPayAmountInput] = useState('');
+  const [payNoteInput, setPayNoteInput] = useState('');
 
   const eligibleOrders = useMemo(() => {
     const q = warrantyQuery.trim().toLowerCase();
@@ -73,6 +79,16 @@ export const WarrantyFinanceTab: React.FC = () => {
   const totalIncome = useMemo(
     () => ledgerEntries.filter((e) => e.type === 'INCOME').reduce((s, e) => s + e.amount, 0),
     [ledgerEntries]
+  );
+
+  const debts = db.debtLedger || [];
+  const totalReceivable = useMemo(
+    () => debts.filter((d) => d.direction === 'RECEIVABLE').reduce((s, d) => s + d.remainingDebt, 0),
+    [debts]
+  );
+  const totalPayable = useMemo(
+    () => debts.filter((d) => d.direction === 'PAYABLE').reduce((s, d) => s + d.remainingDebt, 0),
+    [debts]
   );
 
   const computeWarrantyBadge = (order: SalesOrder) => {
@@ -119,6 +135,7 @@ export const WarrantyFinanceTab: React.FC = () => {
   };
 
   return (
+    <div className="space-y-5">
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
       {/* PHÂN KHU 1: TRA CỨU BẢO HÀNH & TIẾP NHẬN SỬA CHỮA (RMA) */}
       <div className="space-y-4">
@@ -526,6 +543,190 @@ export const WarrantyFinanceTab: React.FC = () => {
                   className="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
                 >
                   Lưu phiếu bảo hành
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+
+      {/* PHÂN KHU 3: SỔ THEO DÕI CÔNG NỢ (PHẢI THU KHÁCH & PHẢI TRẢ NCC) */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h2 className="font-bold text-[#0F172A] flex items-center gap-2">
+            <Wallet className="w-5 h-5 text-[#1D4ED8]" />
+            Sổ Theo Dõi Công Nợ (Phải thu khách &amp; Phải trả Nhà cung cấp)
+          </h2>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="px-3 py-1 rounded-full bg-sky-50 text-[#1D4ED8] font-bold">
+              Phải thu khách: {formatVND(totalReceivable)}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-red-50 text-[#DC2626] font-bold">
+              Phải trả NCC: {formatVND(totalPayable)}
+            </span>
+          </div>
+        </div>
+
+        {debts.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-400">
+            Chưa có khoản công nợ nào. Tích chọn &quot;Ghi nợ&quot; khi tạo Đơn hàng hoặc Nhập kho để theo dõi công nợ đối tác.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="py-2.5 px-3 text-left">Loại</th>
+                  <th className="py-2.5 px-3 text-left">Đối tác</th>
+                  <th className="py-2.5 px-3 text-left">Mã tham chiếu</th>
+                  <th className="py-2.5 px-3 text-right">Tổng gốc</th>
+                  <th className="py-2.5 px-3 text-right">Đã trả</th>
+                  <th className="py-2.5 px-3 text-right">Còn nợ</th>
+                  <th className="py-2.5 px-3 text-center">Trạng thái</th>
+                  <th className="py-2.5 px-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {debts.map((d) => (
+                  <tr key={d.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                          d.direction === 'RECEIVABLE'
+                            ? 'bg-sky-50 text-[#1D4ED8]'
+                            : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {d.direction === 'RECEIVABLE' ? 'Phải thu' : 'Phải trả'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="font-bold text-[#0F172A]">{d.partnerName}</div>
+                      {d.partnerPhone && <div className="text-[11px] text-slate-400">{d.partnerPhone}</div>}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-[#0284C7]">
+                      {d.referenceCode}
+                      {d.dueDate && (
+                        <div className="text-[10px] font-sans text-slate-400">Hẹn: {d.dueDate}</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold">{formatVND(d.totalAmount)}</td>
+                    <td className="py-2.5 px-3 text-right text-emerald-700 font-semibold">
+                      {formatVND(d.paidAmount)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-[#DC2626]">
+                      {formatVND(d.remainingDebt)}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          d.status === 'SETTLED'
+                            ? 'bg-emerald-50 text-[#16A34A]'
+                            : d.status === 'PARTIAL'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-red-50 text-[#DC2626]'
+                        }`}
+                      >
+                        {d.status === 'SETTLED'
+                          ? 'Đã tất toán'
+                          : d.status === 'PARTIAL'
+                            ? 'Trả một phần'
+                            : 'Chưa trả'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      {d.status !== 'SETTLED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayDebtTarget(d);
+                            setPayAmountInput(String(d.remainingDebt));
+                            setPayNoteInput('');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-semibold"
+                        >
+                          Ghi nhận thanh toán / Tất toán
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Thanh toán / Tất toán công nợ */}
+      {payDebtTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+              <h3 className="font-bold text-[#0F172A] text-sm">
+                Thanh toán công nợ — {payDebtTarget.partnerName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPayDebtTarget(null)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await recordDebtPayment(
+                  payDebtTarget.id,
+                  Math.max(0, Number(payAmountInput) || 0),
+                  payNoteInput
+                );
+                setPayDebtTarget(null);
+              }}
+              className="p-5 space-y-3"
+            >
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex justify-between text-xs">
+                <span>Số nợ còn lại ({payDebtTarget.referenceCode}):</span>
+                <strong className="text-[#DC2626]">{formatVND(payDebtTarget.remainingDebt)}</strong>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Số tiền thanh toán đợt này (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={payDebtTarget.remainingDebt}
+                  value={payAmountInput}
+                  onChange={(e) => setPayAmountInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm font-bold"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú</label>
+                <input
+                  type="text"
+                  value={payNoteInput}
+                  onChange={(e) => setPayNoteInput(e.target.value)}
+                  placeholder="VD: Chuyển khoản VCB đợt 1..."
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPayDebtTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
+                >
+                  Xác nhận thanh toán
                 </button>
               </div>
             </form>

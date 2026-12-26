@@ -40,6 +40,8 @@ export interface DashboardSummary {
     totalInventoryCapital: number;
     rawMaterialCapital: number;
     finishedProductCapital: number;
+    totalReceivable: number;
+    totalPayable: number;
   };
   channelBreakdown: {
     assembledRevenue: number;
@@ -127,6 +129,14 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
     0
   );
   const totalInventoryCapital = rawMaterialCapital + finishedProductCapital;
+
+  const debts = db.debtLedger || [];
+  const totalReceivable = debts
+    .filter((d) => d.direction === 'RECEIVABLE')
+    .reduce((sum, d) => sum + d.remainingDebt, 0);
+  const totalPayable = debts
+    .filter((d) => d.direction === 'PAYABLE')
+    .reduce((sum, d) => sum + d.remainingDebt, 0);
 
   // Channel breakdown (Assembled BOM vs Retail Materials)
   let assembledRevenue = 0;
@@ -216,6 +226,8 @@ export function computeDashboardSummary(db: ErpiDatabase): DashboardSummary {
       totalInventoryCapital,
       rawMaterialCapital,
       finishedProductCapital,
+      totalReceivable,
+      totalPayable,
     },
     channelBreakdown: {
       assembledRevenue,

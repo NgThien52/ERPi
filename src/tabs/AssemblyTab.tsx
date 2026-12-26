@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   BookmarkCheck,
   AlertCircle,
+  Calculator,
+  Copy,
+  ArrowRight,
 } from 'lucide-react';
 import { useErpi } from '../context/ErpiContext';
 import { AssemblyComponentUsed, FinishedGood } from '../types/erpi';
@@ -30,6 +33,10 @@ export const AssemblyTab: React.FC = () => {
       .filter((b) => !b.deleted && b.remainingQty > 0)
       .sort((a, b) => new Date(a.receivedDate).getTime() - new Date(b.receivedDate).getTime());
   }, [db.batches]);
+
+  const [assemblyMode, setAssemblyMode] = useState<'assembly' | 'quote'>('assembly');
+  const [quoteCustomer, setQuoteCustomer] = useState('');
+  const [quoteMarginPct, setQuoteMarginPct] = useState(35);
 
   const [productName, setProductName] = useState('');
   const [skuPrefix, setSkuPrefix] = useState('PIN4S');
@@ -172,6 +179,286 @@ export const AssemblyTab: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {/* Mode Switcher */}
+      <div className="inline-flex flex-wrap bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-xs gap-1">
+        <button
+          type="button"
+          onClick={() => setAssemblyMode('assembly')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            assemblyMode === 'assembly'
+              ? 'bg-[#0284C7] text-white'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Wrench className="w-4 h-4" />
+          Xuất xưởng Lắp ráp (Trừ kho thật)
+        </button>
+        <button
+          type="button"
+          onClick={() => setAssemblyMode('quote')}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+            assemblyMode === 'quote'
+              ? 'bg-[#1D4ED8] text-white'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Calculator className="w-4 h-4" />
+          Tính Báo giá Nhanh (Chỉ mô phỏng, không trừ kho)
+        </button>
+      </div>
+
+      {assemblyMode === 'quote' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#1D4ED8] flex items-center justify-center">
+                  <Calculator className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-[#0F172A] lg:text-[19px]">
+                    Mô phỏng Báo giá Nhanh (Chưa trừ kho)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tính nháp giá vốn theo lô hiện có, chọn biên lợi nhuận và gửi báo giá cho khách
+                  </p>
+                </div>
+              </div>
+              {db.bomTemplates.length > 0 && (
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) applyTemplate(e.target.value);
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-700 bg-slate-50"
+                >
+                  <option value="" disabled>
+                    Nạp cấu hình mẫu...
+                  </option>
+                  {db.bomTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tên cấu hình khách hỏi
+                </label>
+                <input
+                  type="text"
+                  value={productName}
+                  onChange={(e) => setProductName(e.target.value)}
+                  placeholder="VD: Khối Pin 5S2P 10Ah kèm mạch 60A"
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tên khách hàng (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={quoteCustomer}
+                  onChange={(e) => setQuoteCustomer(e.target.value)}
+                  placeholder="VD: Anh Minh"
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0F172A]">
+                  Linh kiện dự kiến (lấy theo giá vốn thực tế)
+                </span>
+                <button
+                  type="button"
+                  onClick={addRow}
+                  className="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0284C7] text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Thêm linh kiện
+                </button>
+              </div>
+              <div className="space-y-2">
+                {rows.map((r) => {
+                  const b = db.batches.find((x) => x.id === r.batchId);
+                  const p = b ? db.products.find((x) => x.id === b.productId) : undefined;
+                  return (
+                    <div key={r.id} className="grid grid-cols-12 gap-2 items-center bg-slate-50 border border-[#E2E8F0] rounded-xl p-2">
+                      <select
+                        value={r.batchId}
+                        onChange={(e) => updateRow(r.id, { batchId: e.target.value })}
+                        className="col-span-7 px-2.5 py-2 rounded-lg border border-[#E2E8F0] bg-white text-xs font-medium"
+                      >
+                        {fifoBatches.map((fb) => {
+                          const fp = db.products.find((x) => x.id === fb.productId);
+                          return (
+                            <option key={fb.id} value={fb.id}>
+                              [{fb.batchCode}] {fp?.name || '—'} ({formatVND(fb.unitCost)}/{fp?.baseUnit})
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={r.qty}
+                        onChange={(e) => updateRow(r.id, { qty: Math.max(0.01, Number(e.target.value) || 0) })}
+                        className="col-span-2 px-2 py-2 rounded-lg border border-[#E2E8F0] bg-white text-xs font-bold text-center"
+                      />
+                      <div className="col-span-2 text-right text-xs font-bold text-[#0F172A]">
+                        {formatVND((b?.unitCost || 0) * r.qty)} {p ? '' : ''}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeRow(r.id)}
+                        className="col-span-1 text-slate-400 hover:text-[#DC2626] flex justify-center"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Phụ phí tiêu hao &amp; gia công (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={flatFee}
+                  onChange={(e) => setFlatFee(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Biên lợi nhuận mục tiêu ({quoteMarginPct}%)
+                </label>
+                <input
+                  type="range"
+                  min={5}
+                  max={80}
+                  value={quoteMarginPct}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setQuoteMarginPct(m);
+                    if (unitCogs > 0) {
+                      const nextPrice = Math.ceil(unitCogs / (1 - m / 100) / 1000) * 1000;
+                      setSuggestedPrice(nextPrice);
+                    }
+                  }}
+                  className="w-full mt-2"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Bảo hành dự kiến (tháng)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={warrantyMonths}
+                  onChange={(e) => setWarrantyMonths(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT: QUOTE SUMMARY & 1-TAP ACTIONS */}
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-4 h-fit">
+            <h3 className="font-bold text-[#0F172A] text-base">Kết quả Báo giá Nhanh</h3>
+            <div className="space-y-2 text-xs bg-slate-50 border border-[#E2E8F0] rounded-xl p-3.5">
+              <div className="flex justify-between">
+                <span className="text-slate-600">Tiền linh kiện:</span>
+                <span className="font-semibold">{formatVND(materialCostPerUnit)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">Phụ phí &amp; gia công:</span>
+                <span className="font-semibold">{formatVND(flatFee)}</span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-slate-200 font-bold text-[#0F172A]">
+                <span>Tổng giá vốn dự kiến:</span>
+                <span>{formatVND(unitCogs)}</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Giá bán đề xuất (có thể tự sửa)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={suggestedPrice}
+                onChange={(e) => {
+                  const p = Math.max(0, Number(e.target.value) || 0);
+                  setSuggestedPrice(p);
+                  if (p > 0) {
+                    setQuoteMarginPct(Math.max(0, Math.round(((p - unitCogs) / p) * 100)));
+                  }
+                }}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#1D4ED8] text-base font-extrabold text-[#1D4ED8]"
+              />
+              <div className="mt-1.5 text-xs flex justify-between">
+                <span className="text-slate-500">Lãi ròng dự kiến:</span>
+                <span className="font-bold text-[#16A34A]">
+                  {formatVND(suggestedPrice - unitCogs)} ({estMarginPct}%)
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const title = productName.trim() || 'Cấu hình theo yêu cầu';
+                  const lines = [
+                    `BÁO GIÁ ${title.toUpperCase()}${quoteCustomer ? ` — Gửi ${quoteCustomer}` : ''}`,
+                    ...resolvedComponents.map((c) => `• ${c.qty}x ${c.productName}`),
+                    `• Bảo hành: ${warrantyMonths} tháng`,
+                    `=> Đơn giá hoàn thiện: ${formatVND(suggestedPrice)}`,
+                    `Liên hệ: ${db.settings.shopName}${db.settings.shopPhone ? ` (${db.settings.shopPhone})` : ''}`,
+                  ].join('\n');
+                  try {
+                    await navigator.clipboard.writeText(lines);
+                    showToast('Đã sao chép tin nhắn báo giá vào bộ nhớ tạm!');
+                  } catch {
+                    showToast('Không thể sao chép tự động.', 'error');
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl border border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Copy className="w-4 h-4 text-[#1D4ED8]" />
+                Sao chép tin nhắn báo giá
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAssemblyMode('assembly');
+                  showToast('Đã chuyển cấu hình báo giá sang Lắp ráp thật!', 'info');
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                Khách đã chốt — Chuyển sang Lắp ráp thật
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* LEFT: DYNAMIC BOM BUILDER */}
         <form
@@ -500,6 +787,7 @@ export const AssemblyTab: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       <PinAuditModal
         open={Boolean(deleteTarget)}
