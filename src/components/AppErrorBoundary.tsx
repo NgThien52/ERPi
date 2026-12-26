@@ -4,6 +4,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 interface State {
   hasError: boolean;
   errorMessage: string;
+  componentStack: string;
 }
 
 interface Props {
@@ -14,18 +15,19 @@ interface Props {
 export class AppErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false, errorMessage: '', componentStack: '' };
   }
 
-  static getDerivedStateFromError(error: unknown): State {
+  static getDerivedStateFromError(error: unknown): Partial<State> {
     return {
       hasError: true,
       errorMessage: error instanceof Error ? error.message : String(error || 'Lỗi hiển thị giao diện'),
     };
   }
 
-  componentDidCatch(error: unknown): void {
-    console.error('[ERPi ErrorBoundary]', error);
+  componentDidCatch(error: unknown, info: React.ErrorInfo): void {
+    console.error('[ERPi ErrorBoundary]', error, info.componentStack);
+    this.setState({ componentStack: info.componentStack || '' });
   }
 
   render() {
@@ -41,6 +43,11 @@ export class AppErrorBoundary extends React.Component<Props, State> {
           <p className="text-xs text-slate-500 max-w-md break-words">
             {this.state.errorMessage}
           </p>
+          {this.state.componentStack && (
+            <pre className="text-[10px] text-left text-slate-500 bg-white/70 p-2 rounded-lg max-w-md max-h-24 overflow-auto">
+              {this.state.componentStack.trim().split('\n').slice(0, 5).join('\n')}
+            </pre>
+          )}
           <button
             type="button"
             onClick={() => {
